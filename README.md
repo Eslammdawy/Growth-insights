@@ -27,8 +27,9 @@ The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG 
 - **YoY Growth %**:
   $$\text{YoY Growth \%} = \frac{\text{CY} - \text{PY}}{|\text{PY}|}$$
   - $\text{PY} = 0 \text{ and } \text{CY} \neq 0 \rightarrow \text{New}$
-  - $\text{CY} = 0 \text{ and } \text{PY} > 0 \rightarrow -100.0\% \text{ (Lost)}$
+  - $\text{CY} = 0 \text{ and } \text{PY} > 0 \rightarrow -100\% \text{ (Lost)}$
   - $\text{PY} = 0 \text{ and } \text{CY} = 0 \rightarrow \text{–}$
+- **0-Decimal Percentage Display**: All percentages across the dashboard (`YoY Growth %`, `Contrib. %`, `Returns %`, NRR, Retained/New Growth Shares, concentration shares, headlines, and chart axes) are rounded to **0 decimal places** (with `±0%` normalized to `0%`). Excel exports apply 0-decimal display formats (`+0%;-0%;0%`, `+0"%";-0"%";0"%"`, `0%`) while preserving exact raw numeric precision in workbook cells for formulas.
 - **Contribution-to-Growth % & Price / Volume / Mix Decomposition (`src/lib/metrics.ts`)**:
   - **Contribution to Growth (`Contrib. %`)**: $\text{Contrib}_{\%} = \frac{\Delta_i}{|\text{PY}_{\text{total}}|} \times 100$, summing across all rows at any non-excluded level to the total YoY Growth %.
   - **Continuing Business ($\text{PY}_Q \neq 0, \text{CY}_Q \neq 0$)**:
@@ -63,6 +64,9 @@ The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG 
 
 ## Filtering & Cross-Filtering
 
+- **TopBar Multi-Select Period Controls (`src/components/TopBar.tsx`, `src/lib/periods.ts`)**:
+  - Alongside the **CY / PY** year selectors (with like-for-like comparison always enabled by default and a compact header without the dataset source badge), **Quarters** (`All Qs`) and **Months** (`All months`) use shared Excel-style searchable checkbox dropdowns (`src/components/CheckboxMultiSelect.tsx`).
+  - Options are restricted strictly to Quarters and Months present in `CY ∪ PY`, cascading **Quarters → Months** while preserving and pruning existing Month include/exclude intent (`pruneCheckboxFilter`). Each period dropdown includes its own inline reset (`×`) and remains independent of Guide Report's **Reset filters**.
 - **Guide Report Filters Bar (`src/components/Filters.tsx`)**:
   - Cascading product filter group (**Line** → **Brand** → **Product**) with searchable multi-select dropdowns (shared `src/components/SearchableMultiSelect.tsx`), removable summary chips, and a quick reset trigger. Selecting Lines scopes Brands; selecting Brands scopes Products.
   - Separate **Distributor** checkbox filter group (`src/components/CheckboxMultiSelect.tsx`, backed by `src/lib/checkboxFilter.ts`) next to the product group. All Distributors in the dataset (including `Ezaby`, while `levels.distributor` keeps `EXCLUDED_DISTRIBUTORS` filtered internally) start **checked by default**; unchecking boxes excludes them immediately at transaction level (`excludeDistributors` / `distributors` in the store and `excludeDistributors=` / `distributors=` in the URL hash, cleared by **Reset filters**). Includes a master tri-state `Select all` checkbox, search box, per-row **Only** shortcut, local draft-empty handling when unchecking all items, smart **Excluding:** / **Distributor:** summary chips, and one-way product scoping (`distributorOptions(meta, { lines, brands, items })`, backed by `meta.itemDistributors`) that preserves exclude/include intent across product selection changes.
@@ -122,7 +126,7 @@ Each level table includes:
 2. **Concurrent Transitions (`useTransition`)**: Filter, period, and view switches are scheduled as low-priority transitions, keeping the user interface completely responsive.
 3. **Code-Splitting & Lazy Loading**: All chart and analytical sections (`GrowthDrivers`, `MonthChart`, `GrowthChart`, `BubbleScatterChart`, `CyTreemap`, `CustomerDynamics`) are lazily loaded with `Suspense` skeletons and isolated by an `ErrorBoundary`.
 4. **URL Hash Synchronization (`useSyncExternalStore`)**:
-   - Automatically synchronizes filter and view parameters in the URL hash (`metric`, `line`, `year`, `q`, `m`, `lfl`, `brands`, `items`, `mainTypes`, `subTypes`, `distributors`, `excludeDistributors`, `territories`, `txTypes`, `drill`, plus optional `dlv`, `ret`, and `hmm`).
+   - Automatically synchronizes filter and view parameters in the URL hash (`metric`, `line`, `year`, `q`, `excludeQ`, `m`, `excludeM`, `lfl`, `brands`, `items`, `mainTypes`, `subTypes`, `distributors`, `excludeDistributors`, `territories`, `txTypes`, `drill`, plus optional `dlv`, `ret`, and `hmm`).
    - Uses `useSyncExternalStore` for browser navigation (Back/Forward) and validates all URL parameters against dataset metadata on load.
 5. **Color-Blind-Safe Theming (`src/lib/palette.ts`)**:
    - Okabe-Ito inspired `up` (`#0072B2`) and `down` (`#D55E00`) palette defined centrally in `tailwind.config.js` and exposed via CSS variables (`--color-up`, `--color-up-light`, `--color-up-vivid`, `--color-down`, `--color-down-light`, `--color-down-vivid`).
@@ -154,7 +158,7 @@ Any row under an expandable `SubType` whose `Chain` is empty/null is grouped int
 npm install          # Install dependencies
 npm run convert      # Stream-convert Py 2025 + Cy 2026 .xlsx workbooks -> public/data/sales.json.gz
 npm run dev          # Start Vite dev server
-npm run test         # Run Vitest unit, acceptance & export test suite (46 tests across 4 files)
+npm run test         # Run Vitest unit, acceptance & export test suite (47 tests across 4 files)
 npm run typecheck    # Run TypeScript compiler check (tsc --noEmit)
 npm run build        # Typecheck and build production bundle to dist/
 ```

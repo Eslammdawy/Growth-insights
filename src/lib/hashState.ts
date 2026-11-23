@@ -1,7 +1,22 @@
 import { DatasetMeta, DrillChip, InsightLevel, brandOptions, distributorOptions, itemOptions, subTypeOptions } from './aggregate';
-import { pruneCheckboxFilter } from './checkboxFilter';
+import {
+  ALL_CHECKED,
+  CheckboxFilterState,
+  pruneCheckboxFilter,
+  resolveCheckboxFilter,
+} from './checkboxFilter';
 import { METRICS, Metric } from './metrics';
-import { PeriodSelection, quarterMonths } from './periods';
+import {
+  PeriodSelection,
+  availableMonthsForQuarters,
+  availableQuartersForYears,
+  buildPeriodSelection,
+  monthFilterState,
+  monthLabel,
+  parseQuarterLabel,
+  quarterFilterState,
+  quarterLabel,
+} from './periods';
 
 export type HeatmapMode = 'yoy' | 'pp';
 const VALID_DRIVER_LEVELS: readonly InsightLevel[] = ['subtype', 'chain', 'territory', 'item'];
@@ -12,7 +27,11 @@ export interface ParsedHashState {
   lines?: string[];
   cyYear?: number;
   quarter?: number | null;
+  quarters?: number[];
+  excludedQuarters?: number[];
   month?: number | null;
+  months?: number[];
+  excludedMonths?: number[];
   likeForLike?: boolean;
   brands?: string[];
   items?: string[];
@@ -74,19 +93,71 @@ export function parseHashParams(hashString: string): ParsedHashState {
     const qRaw = params.get('q')!;
     if (qRaw === 'all' || qRaw === '') {
       out.quarter = null;
+      out.quarters = [];
     } else {
-      const q = parseInt(qRaw, 10);
-      if (q >= 1 && q <= 4) out.quarter = q;
+      const parsedQs = [
+        ...new Set(
+          qRaw
+            .split(',')
+            .map((s) => parseInt(s, 10))
+            .filter((q) => Number.isInteger(q) && q >= 1 && q <= 4),
+        ),
+      ].sort((a, b) => a - b);
+      if (parsedQs.length > 0) {
+        out.quarters = parsedQs;
+        out.quarter = parsedQs.length === 1 ? parsedQs[0] : null;
+      }
+    }
+  }
+
+  if (params.has('excludeQ')) {
+    const eqRaw = params.get('excludeQ')!;
+    if (eqRaw) {
+      const parsedExclQ = [
+        ...new Set(
+          eqRaw
+            .split(',')
+            .map((s) => parseInt(s, 10))
+            .filter((q) => Number.isInteger(q) && q >= 1 && q <= 4),
+        ),
+      ].sort((a, b) => a - b);
+      if (parsedExclQ.length > 0) out.excludedQuarters = parsedExclQ;
     }
   }
 
   if (params.has('m')) {
-    const m = params.get('m')!;
-    if (m === 'all' || m === '') {
+    const mRaw = params.get('m')!;
+    if (mRaw === 'all' || mRaw === '') {
       out.month = null;
+      out.months = [];
     } else {
-      const monthNum = parseInt(m, 10);
-      if (!Number.isNaN(monthNum)) out.month = monthNum;
+      const parsedMs = [
+        ...new Set(
+          mRaw
+            .split(',')
+            .map((s) => parseInt(s, 10))
+            .filter((m) => Number.isInteger(m) && m >= 1 && m <= 12),
+        ),
+      ].sort((a, b) => a - b);
+      if (parsedMs.length > 0) {
+        out.months = parsedMs;
+        out.month = parsedMs.length === 1 ? parsedMs[0] : null;
+      }
+    }
+  }
+
+  if (params.has('excludeM')) {
+    const emRaw = params.get('excludeM')!;
+    if (emRaw) {
+      const parsedExclM = [
+        ...new Set(
+          emRaw
+            .split(',')
+            .map((s) => parseInt(s, 10))
+            .filter((m) => Number.isInteger(m) && m >= 1 && m <= 12),
+        ),
+      ].sort((a, b) => a - b);
+      if (parsedExclM.length > 0) out.excludedMonths = parsedExclM;
     }
   }
 
@@ -198,31 +269,44 @@ export function validateHashAgainstMeta(
     parsed.cyYear && meta.availability.years.includes(parsed.cyYear)
       ? parsed.cyYear
       : currentPeriod.cyYear;
+  const pyYear = cyYear - 1;
 
-  const quarter =
-    parsed.quarter === null
-      ? null
-      : parsed.quarter && parsed.quarter >= 1 && parsed.quarter <= 4
-        ? parsed.quarter
-        : currentPeriod.quarter;
+  const availQLabels = availableQuartersForYears(meta.availability, cyYear, pyYear).map(quarterLabel);
+  const rawQState: CheckboxFilterState =
+    parsed.quarters && parsed.quarters.length > 0
+      ? { mode: 'include', values: parsed.quarters.map(quarterLabel) }
+      : parsed.excludedQuarters && parsed.excludedQuarters.length > 0
+        ? { mode: 'exclude', values: parsed.excludedQuarters.map(quarterLabel) }
+        : parsed.quarters !== undefined || parsed.quarter === null
+          ? ALL_CHECKED
+          : parsed.quarter !== undefined
+            ? { mode: 'include', values: [quarterLabel(parsed.quarter)] }
+            : quarterFilterState(currentPeriod);
+  const prunedQ = pruneCheckboxFilter(rawQState, availQLabels);
+  const checkedQs = resolveCheckboxFilter(prunedQ, availQLabels)
+    .checked.map(parseQuarterLabel)
+    .filter((q): q is number => q !== null);
 
-  const validMonths = quarterMonths(quarter);
-  const month =
-    parsed.month !== undefined && (parsed.month === null || validMonths.includes(parsed.month))
-      ? parsed.month
-      : currentPeriod.month && validMonths.includes(currentPeriod.month)
-        ? currentPeriod.month
-        : null;
+  const availMLabels = availableMonthsForQuarters(
+    meta.availability,
+    cyYear,
+    pyYear,
+    checkedQs,
+  ).map(monthLabel);
+  const rawMState: CheckboxFilterState =
+    parsed.months && parsed.months.length > 0
+      ? { mode: 'include', values: parsed.months.map(monthLabel) }
+      : parsed.excludedMonths && parsed.excludedMonths.length > 0
+        ? { mode: 'exclude', values: parsed.excludedMonths.map(monthLabel) }
+        : parsed.months !== undefined || parsed.month === null
+          ? ALL_CHECKED
+          : parsed.month !== undefined
+            ? { mode: 'include', values: [monthLabel(parsed.month)] }
+            : monthFilterState(currentPeriod);
+  const prunedM = pruneCheckboxFilter(rawMState, availMLabels);
 
   const likeForLike = parsed.likeForLike ?? currentPeriod.likeForLike ?? true;
-
-  const period: PeriodSelection = {
-    cyYear,
-    pyYear: cyYear - 1,
-    quarter,
-    month,
-    likeForLike,
-  };
+  const period = buildPeriodSelection({ cyYear, pyYear, likeForLike }, prunedQ, prunedM);
 
   const mainTypes = parsed.mainTypes
     ? parsed.mainTypes.filter((m) => meta.mainTypes.includes(m))
@@ -316,8 +400,21 @@ export function serializeHashState(state: {
         : [];
   if (effLines.length > 0) params.set('line', effLines.join(','));
   params.set('year', String(state.period.cyYear));
-  params.set('q', state.period.quarter === null ? 'all' : String(state.period.quarter));
-  if (state.period.month !== null) {
+  if (state.period.quarters && state.period.quarters.length > 0) {
+    params.set('q', state.period.quarters.join(','));
+  } else if (state.period.excludedQuarters && state.period.excludedQuarters.length > 0) {
+    params.set('excludeQ', state.period.excludedQuarters.join(','));
+  } else if (state.period.quarter !== null) {
+    params.set('q', String(state.period.quarter));
+  } else {
+    params.set('q', 'all');
+  }
+
+  if (state.period.months && state.period.months.length > 0) {
+    params.set('m', state.period.months.join(','));
+  } else if (state.period.excludedMonths && state.period.excludedMonths.length > 0) {
+    params.set('excludeM', state.period.excludedMonths.join(','));
+  } else if (state.period.month !== null) {
     params.set('m', String(state.period.month));
   }
   if (!state.period.likeForLike) {

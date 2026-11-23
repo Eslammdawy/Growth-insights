@@ -546,7 +546,7 @@ export const CustomerDynamics: React.FC = () => {
                       Customer Lifecycle Segments (Click row to filter Customer Table)
                     </span>
                     <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                      Stable band: ±5.0%
+                      Stable band: ±5%
                     </span>
                   </div>
                   <div className="overflow-x-auto">

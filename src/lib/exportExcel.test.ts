@@ -77,7 +77,10 @@ describe('exportLevelTableToExcel', () => {
       // Items sorted by Î” desc within the customer (Item B +25000 before Item A +5000)
       expect(data[1].slice(0, 6)).toEqual(['C001', 'Customer Alpha', 'Downtown', 'Chain', 'Item B', 'Brand B']);
       expect(data[1][8]).toBe(25000);
+      expect(data[1][9]).toBeCloseTo(25000 / 30000, 5); // raw precision preserved
       expect(data[1][10]).toBeCloseTo(25, 5);
+      expect(ws['J2']?.z).toBe('+0%;-0%;0%');
+      expect(ws['K2']?.z).toBe('+0"%";-0"%";0"%"');
       expect(data[2].slice(0, 6)).toEqual(['C001', 'Customer Alpha', 'Downtown', 'Chain', 'Item A', 'Brand A']);
       expect(data[3].slice(0, 6)).toEqual(['C002', 'Customer Beta', 'Giza', 'Community', '', '']);
       expect(data[3][8]).toBe(20000);
@@ -191,6 +194,9 @@ describe('exportLevelTableToExcel', () => {
       const [, wsReturns] = appendSheetSpy.mock.calls[appendSheetSpy.mock.calls.length - 1];
       const dataReturns = XLSX.utils.sheet_to_json(wsReturns, { header: 1 }) as (string | number)[][];
       expect(dataReturns[1]).toEqual(['Cairo', 'Item X', 'Brand X', 100000, 90000, -10000, -0.1, -10, 100000, -10000, 0.1, 'Declining']);
+      expect(wsReturns['G2']?.z).toBe('+0%;-0%;0%');
+      expect(wsReturns['H2']?.z).toBe('+0"%";-0"%";0"%"');
+      expect(wsReturns['K2']?.z).toBe('0%');
       expect(dataReturns[0]).toContain('CY Gross [EGP]');
       expect(dataReturns[0]).toContain('CY Returns [EGP]');
       expect(dataReturns[0]).toContain('Returns %');
@@ -243,6 +249,7 @@ describe('exportLevelTableToExcel', () => {
         'Contrib. %',
       ]);
       expect(dataWatch[1][1]).toBe('Lost Pharmacy');
+      expect(wsWatch['H2']?.z).toBe('+0"%";-0"%";0"%"');
       expect(dataWatch[2][1]).toBe('  Item A');
     } finally {
       appendSheetSpy.mockRestore();
@@ -447,6 +454,11 @@ describe('exportLevelTableToExcel', () => {
       expect(subRetData[1].slice(13, 17)).toEqual([120, -10, 14000, -2000]);
       expect(subRetData[1][17]).toBeCloseTo(2000 / 14000, 5);
       expect(subRetData[1][18]).toBe('Growing');
+      expect(retCalls[0][1]['G2']?.z).toBe('+0%;-0%;0%');
+      expect(retCalls[0][1]['H2']?.z).toBe('+0"%";-0"%";0"%"');
+      expect(retCalls[0][1]['L2']?.z).toBe('+0%;-0%;0%');
+      expect(retCalls[0][1]['M2']?.z).toBe('+0"%";-0"%";0"%"');
+      expect(retCalls[0][1]['R2']?.z).toBe('0%');
       // Item B has no gross breakdown â†’ gross falls back to net, Returns % 'â€“'
       expect(subRetData[2].slice(13)).toEqual([40, 0, 6000, 0, 'â€“', 'Growing']);
     } finally {

@@ -39,9 +39,16 @@ import {
   priceVolumeRow,
   returnsRatePct,
 } from './metrics';
-import { fmtGrowth, fmtPrice, fmtSignedPrice } from './format';
+import { fmtGrowth, fmtPct, fmtPp, fmtPrice, fmtSignedPrice } from './format';
 import { DRIVER_LEVELS, buildHeadline, buildWaterfall, growthConcentration } from './insights';
-import { defaultSelection, resolvePeriod } from './periods';
+import {
+  applyMonthFilterToPeriod,
+  applyQuarterFilterToPeriod,
+  availableMonthsForQuarters,
+  availableQuartersForYears,
+  defaultSelection,
+  resolvePeriod,
+} from './periods';
 import { parseHashParams, serializeHashState, validateHashAgainstMeta } from './hashState';
 
 const sampleDs = datasetFromRows(sampleRows as Record<string, unknown>[]);
@@ -194,7 +201,7 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
     expect(lflOffAll.totals.pyQ).toBeCloseTo(680 + 200 + 300, 6);
   });
 
-  it('5. Growth edge cases: PY=0 -> "New", CY=0 with PY>0 -> -100.0% ("lost"), both 0 -> "–"', () => {
+  it('5. Growth edge cases: PY=0 -> "New", CY=0 with PY>0 -> -100% ("lost"), both 0 -> "–", and 0-decimal rounding', () => {
     const edgeDs = datasetFromRows(edgeRows as Record<string, unknown>[]);
     const edgeMeta = buildMeta(edgeDs);
     const res = analyze(edgeDs, baseQuery({ period: defaultSelection(edgeMeta.availability) }));
@@ -208,7 +215,7 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
     const cLost = res.levels.customer.find((r) => r.customerId === 'C-300')!;
     const dLost = deriveRow(cLost.sums, 'value');
     expect(dLost.growth.kind).toBe('lost');
-    expect(fmtGrowth(dLost.growth)).toBe('−100.0%');
+    expect(fmtGrowth(dLost.growth)).toBe('−100%');
     expect(dLost.status).toBe('lost');
 
     const cZero = res.levels.customer.find((r) => r.customerId === 'C-400')!;
@@ -216,10 +223,19 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
     expect(dZero.growth.kind).toBe('none');
     expect(fmtGrowth(dZero.growth)).toBe('–');
 
-    // Direct unit checks
+    // Direct unit checks + 0-decimal percentage rounding checks
     expect(growth(0, 150)).toEqual({ kind: 'new' });
     expect(growth(100, 0)).toEqual({ kind: 'lost', value: -1 });
     expect(growth(0, 0)).toEqual({ kind: 'none' });
+    expect(fmtGrowth({ kind: 'pct', value: 0.124 })).toBe('+12%');
+    expect(fmtGrowth({ kind: 'pct', value: 0.125 })).toBe('+13%');
+    expect(fmtGrowth({ kind: 'pct', value: -0.004 })).toBe('0%');
+    expect(fmtGrowth({ kind: 'pct', value: 0.004 })).toBe('0%');
+    expect(fmtPct(0.024)).toBe('2%');
+    expect(fmtPct(-0.156, true)).toBe('−16%');
+    expect(fmtPp(4.2)).toBe('+4%');
+    expect(fmtPp(-1.8)).toBe('−2%');
+    expect(fmtPp(-0.3)).toBe('0%');
   });
 
   it('6. Changing Line tab or Brand filter updates KPI totals and all level tables consistently', () => {
@@ -386,8 +402,11 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
     expect(validated.line).toBe(original.line);
     expect(validated.lines).toEqual([original.line]);
     expect(validated.period.cyYear).toBe(2026);
-    expect(validated.period.quarter).toBe(3);
+    // sampleMeta only has Q3 (Jul-Sep), so Q3 prunes to All Qs (null) while month 8 stays selected
+    expect(validated.period.quarter).toBeNull();
+    expect(validated.period.quarters).toBeUndefined();
     expect(validated.period.month).toBe(8);
+    expect(validated.period.months).toEqual([8]);
     expect(validated.period.likeForLike).toBe(false);
     expect(validated.txTypes).toEqual(['Sales']);
     expect(validated.drill).toEqual([{ field: 'SubType', value: 'Chain', label: 'Chain' }]);
@@ -411,11 +430,13 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
     expect(safeValidated.metric).toBeUndefined();
     expect(safeValidated.period.cyYear).toBe(defPeriod.cyYear);
     expect(safeValidated.period.quarter).toBe(defPeriod.quarter);
+    expect(safeValidated.period.quarters).toBeUndefined();
     expect(safeValidated.period.month).toBeNull();
+    expect(safeValidated.period.months).toBeUndefined();
     expect(safeValidated.txTypes).toEqual(['Sales', 'Return Sales']);
     expect(safeValidated.drill).toEqual([]);
 
-    // All Qs (quarter: null) round-trips as q=all and validates across all 12 months
+    // Unavailable month (Feb on Q3-only sampleMeta) prunes cleanly back to All months
     const allQsHash = serializeHashState({
       ...original,
       period: { cyYear: 2026, pyYear: 2025, quarter: null, month: 2, likeForLike: true },
@@ -425,9 +446,78 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
     const parsedAllQs = parseHashParams(allQsHash);
     expect(parsedAllQs.quarter).toBeNull();
     expect(parsedAllQs.month).toBe(2);
-    const validatedAllQs = validateHashAgainstMeta(parsedAllQs, sampleMeta, defPeriod);
-    expect(validatedAllQs.period.quarter).toBeNull();
-    expect(validatedAllQs.period.month).toBe(2);
+    const validatedOnSample = validateHashAgainstMeta(parsedAllQs, sampleMeta, defPeriod);
+    expect(validatedOnSample.period.quarter).toBeNull();
+    expect(validatedOnSample.period.month).toBeNull();
+    expect(validatedOnSample.period.months).toBeUndefined();
+
+    // Multi-quarter / multi-month hash round-trip & pruning against multi-quarter availability
+    const multiMeta = {
+      ...sampleMeta,
+      availability: {
+        years: [2025, 2026],
+        monthsByYear: {
+          2025: [1, 2, 3, 7, 8, 9, 10],
+          2026: [1, 2, 3, 7, 8, 9, 10],
+        },
+      },
+    };
+    const multiValidated = validateHashAgainstMeta(parsed, multiMeta, defPeriod);
+    expect(multiValidated.period.quarter).toBe(3);
+    expect(multiValidated.period.quarters).toEqual([3]);
+    expect(multiValidated.period.month).toBe(8);
+    expect(multiValidated.period.months).toEqual([8]);
+
+    const validatedAllQsMulti = validateHashAgainstMeta(parsedAllQs, multiMeta, defPeriod);
+    expect(validatedAllQsMulti.period.quarter).toBeNull();
+    expect(validatedAllQsMulti.period.month).toBe(2);
+    expect(validatedAllQsMulti.period.months).toEqual([2]);
+
+    const multiQmHash = serializeHashState({
+      ...original,
+      period: {
+        cyYear: 2026,
+        pyYear: 2025,
+        quarter: null,
+        quarters: [1, 3],
+        month: null,
+        months: [2, 7, 9],
+        likeForLike: true,
+      },
+    });
+    const parsedMultiQm = parseHashParams(multiQmHash);
+    expect(parsedMultiQm.quarters).toEqual([1, 3]);
+    expect(parsedMultiQm.months).toEqual([2, 7, 9]);
+    const validatedMultiQm = validateHashAgainstMeta(parsedMultiQm, multiMeta, defPeriod);
+    expect(validatedMultiQm.period.quarters).toEqual([1, 3]);
+    expect(validatedMultiQm.period.months).toEqual([2, 7, 9]);
+
+    const exclQmHash = serializeHashState({
+      ...original,
+      period: {
+        cyYear: 2026,
+        pyYear: 2025,
+        quarter: null,
+        excludedQuarters: [4],
+        month: null,
+        excludedMonths: [8],
+        likeForLike: true,
+      },
+    });
+    expect(exclQmHash).toContain('excludeQ=4');
+    expect(exclQmHash).toContain('excludeM=8');
+    const validatedExclQm = validateHashAgainstMeta(parseHashParams(exclQmHash), multiMeta, defPeriod);
+    expect(validatedExclQm.period.excludedQuarters).toEqual([4]);
+    expect(validatedExclQm.period.excludedMonths).toEqual([8]);
+
+    // Out-of-scope Q2 & Apr are pruned cleanly while valid Q3 & Aug remain
+    const outOfScopeValidated = validateHashAgainstMeta(
+      parseHashParams('#q=2,3&m=4,8'),
+      multiMeta,
+      defPeriod,
+    );
+    expect(outOfScopeValidated.period.quarters).toEqual([3]);
+    expect(outOfScopeValidated.period.months).toEqual([8]);
   });
 
   it('13. Territory × Month matrix (Visual 2) reconciles horizontally to Territory totals and vertically to Month buckets', () => {
@@ -827,9 +917,9 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
       period,
     );
     expect(hGrowth.kind).toBe('growth');
-    expect(hGrowth.text).toContain('Value grew +12.4%');
-    expect(hGrowth.text).toContain('Top driver: Cairo (+4.20%)');
-    expect(hGrowth.text).toContain('top detractor: Alex (−1.80%)');
+    expect(hGrowth.text).toContain('Value grew +12%');
+    expect(hGrowth.text).toContain('Top driver: Cairo (+4%)');
+    expect(hGrowth.text).toContain('top detractor: Alex (−2%)');
 
     // 2. Decline
     const hDecline = buildHeadline(
@@ -840,7 +930,7 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
       period,
     );
     expect(hDecline.kind).toBe('decline');
-    expect(hDecline.text).toContain('Value declined −15.0%');
+    expect(hDecline.text).toContain('Value declined −15%');
 
     // 3. Flat
     const hFlat = buildHeadline(
@@ -852,6 +942,7 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
     );
     expect(hFlat.kind).toBe('flat');
     expect(hFlat.text).toContain('held flat');
+    expect(hFlat.text).toContain('(0%)');
 
     // 4. New-only
     const hNew = buildHeadline(
@@ -874,7 +965,7 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
       period,
     );
     expect(hLost.kind).toBe('lost-only');
-    expect(hLost.text).toContain('−100.0%');
+    expect(hLost.text).toContain('−100%');
     expect(hLost.text).toContain('Lost Dist');
 
     // 6. Empty
@@ -1734,5 +1825,103 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
       expect(custRow.subType?.trim().toLowerCase()).not.toBe('retail');
       expect(custRow.subTypeOthers?.some((s) => s.trim().toLowerCase() === 'retail')).toBe(false);
     }
+  });
+
+  it('30. Multi-select Quarters and Months cascade (Qs -> Months), restrict to CY U PY options, and analyze non-contiguous periods', () => {
+    const av = {
+      years: [2025, 2026],
+      monthsByYear: {
+        2025: [7, 8, 9, 10],
+        2026: [7, 8, 9], // Oct is PY-only
+      },
+    };
+
+    // 1. Options strictly reflect CY U PY
+    expect(availableQuartersForYears(av, 2026, 2025)).toEqual([3, 4]);
+    expect(availableMonthsForQuarters(av, 2026, 2025, [3, 4])).toEqual([7, 8, 9, 10]);
+    expect(availableMonthsForQuarters(av, 2026, 2025, [3])).toEqual([7, 8, 9]);
+    expect(availableMonthsForQuarters(av, 2026, 2025, [4])).toEqual([10]);
+
+    // 2. Cascading Qs -> Months keeps/prunes month include & exclude intent
+    const base = defaultSelection(av);
+    const withMonths = applyMonthFilterToPeriod(av, base, { mode: 'include', values: ['Jul', 'Oct'] });
+    expect(withMonths.months).toEqual([7, 10]);
+
+    // Narrowing to Q3 prunes Oct out while preserving Jul
+    const narrowedToQ3 = applyQuarterFilterToPeriod(av, withMonths, { mode: 'include', values: ['Q3'] });
+    expect(narrowedToQ3.quarters).toEqual([3]);
+    expect(narrowedToQ3.months).toEqual([7]);
+    expect(narrowedToQ3.month).toBe(7);
+
+    // Narrowing to Q4 drops Jul (empty intersection -> resets Months to All within Q4)
+    const narrowedToQ4 = applyQuarterFilterToPeriod(av, withMonths, { mode: 'include', values: ['Q4'] });
+    expect(narrowedToQ4.quarters).toEqual([4]);
+    expect(narrowedToQ4.months).toBeUndefined();
+    expect(narrowedToQ4.excludedMonths).toBeUndefined();
+
+    // Preserving exclude intent across Q widening
+    const exclAug = applyMonthFilterToPeriod(
+      av,
+      applyQuarterFilterToPeriod(av, base, { mode: 'include', values: ['Q3'] }),
+      { mode: 'exclude', values: ['Aug'] },
+    );
+    expect(exclAug.excludedMonths).toEqual([8]);
+    const widenedAllQs = applyQuarterFilterToPeriod(av, exclAug, { mode: 'exclude', values: [] });
+    expect(widenedAllQs.quarters).toBeUndefined();
+    expect(widenedAllQs.excludedMonths).toEqual([8]);
+
+    // 3. Period resolution labels & banners for non-contiguous, multi-quarter, and partial quarter selections
+    const avBothOct = {
+      years: [2025, 2026],
+      monthsByYear: { 2025: [7, 8, 9, 10], 2026: [7, 8, 9, 10] },
+    };
+    const nonContig = resolvePeriod(avBothOct, { ...base, months: [7, 9, 10] });
+    expect(nonContig.cyPeriods).toEqual([202607, 202609, 202610]);
+    expect(nonContig.pyPeriods).toEqual([202507, 202509, 202510]);
+    expect(nonContig.cyLabel).toBe('Jul, Sep–Oct-26');
+    expect(nonContig.pyLabel).toBe('Jul, Sep–Oct-25');
+    expect(nonContig.complete).toBe(true);
+    expect(nonContig.banner).toBe('Comparing Jul, Sep–Oct-26 vs Jul, Sep–Oct-25 (3 months)');
+
+    const multiQAv = {
+      years: [2025, 2026],
+      monthsByYear: { 2025: [1, 2, 3, 7, 8, 9], 2026: [1, 2, 3, 7, 8, 9] },
+    };
+    const multiQ = resolvePeriod(multiQAv, { ...base, quarters: [1, 3] });
+    expect(multiQ.cyLabel).toBe('Q1, Q3-26');
+    expect(multiQ.pyLabel).toBe('Q1, Q3-25');
+    expect(multiQ.cyMonths).toEqual([1, 2, 3, 7, 8, 9]);
+    expect(multiQ.complete).toBe(true);
+
+    // Partial quarter (Q4 with Oct only) under LFL ON vs OFF
+    const q4LflOn = resolvePeriod(avBothOct, { ...base, quarters: [4], likeForLike: true });
+    expect(q4LflOn.complete).toBe(false);
+    expect(q4LflOn.cyLabel).toBe('Oct-26');
+    expect(q4LflOn.pyLabel).toBe('Oct-25');
+    expect(q4LflOn.banner).toBe('Comparing Oct-26 vs Oct-25 (like-for-like)');
+
+    const q4LflOff = resolvePeriod(avBothOct, { ...base, quarters: [4], likeForLike: false });
+    expect(q4LflOff.cyLabel).toBe('Q4-26 (Oct-26 only)');
+    expect(q4LflOff.pyLabel).toBe('Q4-25 (full quarter)');
+
+    // 4. Multi-select month aggregation matches sum of individual single-month analyses on sampleDs
+    const julRes = analyze(sampleDs, baseQuery({ period: { ...defaultSelection(sampleMeta.availability), month: 7 } }));
+    const sepRes = analyze(sampleDs, baseQuery({ period: { ...defaultSelection(sampleMeta.availability), month: 9 } }));
+    const julSepIncl = analyze(
+      sampleDs,
+      baseQuery({ period: { ...defaultSelection(sampleMeta.availability), months: [7, 9] } }),
+    );
+    const julSepExcl = analyze(
+      sampleDs,
+      baseQuery({ period: { ...defaultSelection(sampleMeta.availability), excludedMonths: [8] } }),
+    );
+
+    expect(julSepIncl.period.cyLabel).toBe('Jul, Sep-26');
+    expect(julSepIncl.months.map((m) => m.month)).toEqual([7, 9]);
+    expect(julSepIncl.totals.pyQ).toBeCloseTo(julRes.totals.pyQ + sepRes.totals.pyQ, 6);
+    expect(julSepIncl.totals.pyV).toBeCloseTo(julRes.totals.pyV + sepRes.totals.pyV, 4);
+    expect(julSepIncl.totals.cyQ).toBeCloseTo(julRes.totals.cyQ + sepRes.totals.cyQ, 6);
+    expect(julSepIncl.totals.cyV).toBeCloseTo(julRes.totals.cyV + sepRes.totals.cyV, 4);
+    expect(julSepExcl.totals).toEqual(julSepIncl.totals);
   });
 });

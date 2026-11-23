@@ -57,6 +57,12 @@ function setCellFormat(ws: XLSX.WorkSheet, r: number, c: number, fmt: string): v
   if (cell && typeof cell.v === 'number') cell.z = fmt;
 }
 
+function sanitizeFilenamePart(s: string): string {
+  return s
+    .replace(/[,/\\:*?"<>|\s]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
 /** Turns on Excel AutoFilter dropdowns across the header row + all data rows of a sheet. */
 function applyAutoFilter(ws: XLSX.WorkSheet, nCols: number, nDataRows: number): void {
   if (nCols <= 0) return;
@@ -241,12 +247,12 @@ export function exportLevelTableToExcel({
     setCellFormat(ws, R, pyColIdx, '#,##0');
     setCellFormat(ws, R, cyColIdx, '#,##0');
     setCellFormat(ws, R, deltaColIdx, '+#,##0;-#,##0;0');
-    setCellFormat(ws, R, growthColIdx, '+0.0%;-0.0%;0.0%');
-    setCellFormat(ws, R, contribColIdx, '+0.00"%";-0.00"%";0.00"%"');
+    setCellFormat(ws, R, growthColIdx, '+0%;-0%;0%');
+    setCellFormat(ws, R, contribColIdx, '+0"%";-0"%";0"%"');
     if (showReturns) {
       setCellFormat(ws, R, grossColIdx, '#,##0');
       setCellFormat(ws, R, returnsColIdx, '+#,##0;-#,##0;0');
-      setCellFormat(ws, R, returnsPctColIdx, '0.0%');
+      setCellFormat(ws, R, returnsPctColIdx, '0%');
     }
   }
 
@@ -257,7 +263,7 @@ export function exportLevelTableToExcel({
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
 
   const safeLabel = label.replace(/\s+/g, '_');
-  const filename = `HPG_${safeLabel}_Level_${period.cyLabel}_${metric}.xlsx`;
+  const filename = `HPG_${safeLabel}_Level_${sanitizeFilenamePart(period.cyLabel)}_${metric}.xlsx`;
   saveWorkbook(wb, filename, { freezeHeader: true });
 }
 
@@ -348,7 +354,7 @@ export function exportDefectorWatchlistToExcel({
     if (pyCell && typeof pyCell.v === 'number') pyCell.z = '#,##0';
 
     const contribCell = ws[XLSX.utils.encode_cell({ r: R, c: contribColIdx })];
-    if (contribCell && typeof contribCell.v === 'number') contribCell.z = '+0.00"%";-0.00"%";0.00"%"';
+    if (contribCell && typeof contribCell.v === 'number') contribCell.z = '+0"%";-0"%";0"%"';
   }
 
   ws['!cols'] = headers.map((h, i) => {
@@ -363,7 +369,7 @@ export function exportDefectorWatchlistToExcel({
   });
 
   XLSX.utils.book_append_sheet(wb, ws, 'Defector Watchlist');
-  saveWorkbook(wb, `HPG_Defector_Watchlist_${period.cyLabel}_${metric}.xlsx`);
+  saveWorkbook(wb, `HPG_Defector_Watchlist_${sanitizeFilenamePart(period.cyLabel)}_${metric}.xlsx`);
 }
 
 export interface ExportAllLevelsOptions {
@@ -470,20 +476,20 @@ export function exportAllLevelsToExcel({
       setCellFormat(ws, R, pLen, '#,##0');
       setCellFormat(ws, R, pLen + 1, '#,##0');
       setCellFormat(ws, R, pLen + 2, '+#,##0;-#,##0;0');
-      setCellFormat(ws, R, pLen + 3, '+0.0%;-0.0%;0.0%');
-      setCellFormat(ws, R, pLen + 4, '+0.00"%";-0.00"%";0.00"%"');
+      setCellFormat(ws, R, pLen + 3, '+0%;-0%;0%');
+      setCellFormat(ws, R, pLen + 4, '+0"%";-0"%";0"%"');
       setCellFormat(ws, R, pLen + 5, '#,##0');
       setCellFormat(ws, R, pLen + 6, '#,##0');
       setCellFormat(ws, R, pLen + 7, '+#,##0;-#,##0;0');
-      setCellFormat(ws, R, pLen + 8, '+0.0%;-0.0%;0.0%');
-      setCellFormat(ws, R, pLen + 9, '+0.00"%";-0.00"%";0.00"%"');
+      setCellFormat(ws, R, pLen + 8, '+0%;-0%;0%');
+      setCellFormat(ws, R, pLen + 9, '+0"%";-0"%";0"%"');
 
       if (showReturns) {
         setCellFormat(ws, R, pLen + 10, '#,##0');
         setCellFormat(ws, R, pLen + 11, '+#,##0;-#,##0;0');
         setCellFormat(ws, R, pLen + 12, '#,##0');
         setCellFormat(ws, R, pLen + 13, '+#,##0;-#,##0;0');
-        setCellFormat(ws, R, pLen + 14, '0.0%');
+        setCellFormat(ws, R, pLen + 14, '0%');
       }
     }
 
@@ -493,5 +499,5 @@ export function exportAllLevelsToExcel({
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
   }
 
-  saveWorkbook(wb, `HPG_All_Levels_${period.cyLabel}.xlsx`, { freezeHeader: true });
+  saveWorkbook(wb, `HPG_All_Levels_${sanitizeFilenamePart(period.cyLabel)}.xlsx`, { freezeHeader: true });
 }

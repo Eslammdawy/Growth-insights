@@ -1,39 +1,53 @@
-import React, { useTransition } from 'react';
+import React, { useMemo, useTransition } from 'react';
 import {
   Calendar,
-  Database,
   Moon,
   Sun,
   CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
+import { resolveCheckboxFilter } from '../lib/checkboxFilter';
 import { METRICS, METRIC_LABEL } from '../lib/metrics';
-import { MONTH_ABBR, quarterMonths, PeriodSelection } from '../lib/periods';
+import {
+  ALL_MONTHS,
+  ALL_QUARTERS,
+  PeriodSelection,
+  availableMonthsForQuarters,
+  availableQuartersForYears,
+  monthFilterState,
+  monthLabel,
+  parseQuarterLabel,
+  quarterFilterState,
+  quarterLabel,
+} from '../lib/periods';
 import { useDashboardStore } from '../store/useDashboardStore';
+import { CheckboxMultiSelect } from './CheckboxMultiSelect';
 
 export const TopBar: React.FC = () => {
   const [, startTransition] = useTransition();
   const {
     meta,
-    sourceName,
     result,
     metric,
     setMetric,
     period,
     setPeriod,
+    setQuarterFilter,
+    setMonthFilter,
     theme,
     toggleTheme,
     analyzing,
   } = useDashboardStore(
     useShallow((s) => ({
       meta: s.meta,
-      sourceName: s.sourceName,
       result: s.result,
       metric: s.metric,
       setMetric: s.setMetric,
       period: s.period,
       setPeriod: s.setPeriod,
+      setQuarterFilter: s.setQuarterFilter,
+      setMonthFilter: s.setMonthFilter,
       theme: s.theme,
       toggleTheme: s.toggleTheme,
       analyzing: s.analyzing,
@@ -47,30 +61,51 @@ export const TopBar: React.FC = () => {
   };
 
   const years = meta?.availability.years ?? [2025, 2026];
-  const qMonths = quarterMonths(period.quarter);
+
+  const availQuarters = useMemo(
+    () => (meta ? availableQuartersForYears(meta.availability, period.cyYear, period.pyYear) : ALL_QUARTERS),
+    [meta, period.cyYear, period.pyYear]
+  );
+  const quarterOptions = useMemo(() => availQuarters.map(quarterLabel), [availQuarters]);
+  const qFilter = useMemo(() => quarterFilterState(period), [period]);
+  const qResolved = useMemo(
+    () => resolveCheckboxFilter(qFilter, quarterOptions),
+    [qFilter, quarterOptions]
+  );
+  const checkedQuarters = useMemo(
+    () =>
+      qResolved.checked
+        .map((l) => parseQuarterLabel(l))
+        .filter((q): q is number => q !== null),
+    [qResolved.checked]
+  );
+
+  const availMonths = useMemo(
+    () =>
+      meta
+        ? availableMonthsForQuarters(meta.availability, period.cyYear, period.pyYear, checkedQuarters)
+        : ALL_MONTHS,
+    [meta, period.cyYear, period.pyYear, checkedQuarters]
+  );
+  const monthOptions = useMemo(() => availMonths.map(monthLabel), [availMonths]);
+  const mFilter = useMemo(() => monthFilterState(period), [period]);
 
   return (
-    <header className="glass-panel sticky top-0 z-40 border-b border-indigo-200/70 bg-gradient-to-r from-white/95 via-indigo-50/40 to-cyan-50/40 px-4 py-2.5 dark:border-indigo-500/25 dark:from-slate-900/95 dark:via-indigo-950/50 dark:to-slate-900/95">
+    <header className="glass-panel sticky top-0 z-40 border-b border-indigo-200/70 bg-gradient-to-r from-white/95 via-indigo-50/40 to-cyan-50/40 px-4 py-1.5 dark:border-indigo-500/25 dark:from-slate-900/95 dark:via-indigo-950/50 dark:to-slate-900/95">
       <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-600 via-violet-500 to-cyan-500" />
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {/* Left: Brand & Period Banner */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <img
             src={`${import.meta.env.BASE_URL}hpg-logo.jpg`}
             alt="HPG - Hefny Pharma Group"
-            className="-my-2 h-12 w-auto shrink-0 rounded-md bg-white object-contain p-0.5 shadow-sm ring-1 ring-indigo-200/60 dark:ring-slate-700/80 sm:h-[52px]"
+            className="-my-1 h-10 w-auto shrink-0 rounded-md bg-white object-contain p-0.5 shadow-sm ring-1 ring-indigo-200/60 dark:ring-slate-700/80 sm:h-11"
           />
           <div>
             <div className="flex items-center gap-2">
               <span className="bg-gradient-to-r from-indigo-700 via-violet-600 to-cyan-600 bg-clip-text text-base font-extrabold tracking-tight text-transparent dark:from-indigo-300 dark:via-violet-300 dark:to-cyan-300">
                 Sales Growth Analyzer
               </span>
-              {sourceName && (
-                <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-500/25 dark:bg-indigo-500/20 dark:text-indigo-300">
-                  <Database className="h-3 w-3 text-indigo-500 dark:text-indigo-400" />
-                  {sourceName}
-                </span>
-              )}
             </div>
             {/* Live Period Banner */}
             {result && (
@@ -89,8 +124,8 @@ export const TopBar: React.FC = () => {
           </div>
         </div>
 
-        {/* Center: Metric Segmented Toggle + Period Controls + Like-for-like */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* Center: Metric Segmented Toggle + Period Controls */}
+        <div className="flex flex-wrap items-center gap-2">
           {/* Metric Segmented Control (Units vs Value only) */}
           <div
             role="group"
@@ -118,7 +153,7 @@ export const TopBar: React.FC = () => {
           </div>
 
           {/* Period Selector */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-200/80 bg-white/80 px-2.5 py-1 text-xs shadow-sm dark:border-slate-700/80 dark:bg-slate-900/70">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-200/80 bg-white/80 px-2 py-0.5 text-xs shadow-sm dark:border-slate-700/80 dark:bg-slate-900/70">
             <Calendar className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
             <label className="sr-only" htmlFor="cy-year-select">
               Current Year
@@ -159,66 +194,29 @@ export const TopBar: React.FC = () => {
 
             <span className="mx-1 text-indigo-200 dark:text-slate-700">|</span>
 
-            <label className="sr-only" htmlFor="quarter-select">
-              Quarter
-            </label>
-            <select
-              id="quarter-select"
-              value={period.quarter ?? ''}
-              onChange={(e) =>
-                updatePeriod({
-                  quarter: e.target.value === '' ? null : Number(e.target.value),
-                  month: null,
-                })
-              }
-              className="bg-transparent font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
-            >
-              <option value="" className="bg-white dark:bg-slate-900">
-                All Qs
-              </option>
-              {[1, 2, 3, 4].map((q) => (
-                <option key={q} value={q} className="bg-white dark:bg-slate-900">
-                  Q{q}
-                </option>
-              ))}
-            </select>
-
-            <label className="sr-only" htmlFor="month-select">
-              Single Month Filter
-            </label>
-            <select
-              id="month-select"
-              value={period.month ?? ''}
-              onChange={(e) =>
-                updatePeriod({ month: e.target.value === '' ? null : Number(e.target.value) })
-              }
-              className="bg-transparent font-medium text-slate-600 dark:text-slate-300 focus:outline-none"
-              title="All months in selection or single month"
-            >
-              <option value="" className="bg-white dark:bg-slate-900">
-                {period.quarter === null ? 'All months' : `All Q${period.quarter} months`}
-              </option>
-              {qMonths.map((m) => (
-                <option key={m} value={m} className="bg-white dark:bg-slate-900">
-                  {MONTH_ABBR[m - 1]} only
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Like-for-like Toggle */}
-          <label
-            className="flex cursor-pointer items-center gap-2 rounded-xl border border-indigo-200/80 bg-white/80 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-slate-200"
-            title="When ON, Prior Year only includes months present in Current Year for a fair like-for-like comparison."
-          >
-            <input
-              type="checkbox"
-              checked={period.likeForLike}
-              onChange={(e) => updatePeriod({ likeForLike: e.target.checked })}
-              className="h-3.5 w-3.5 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500"
+            <CheckboxMultiSelect
+              label="Quarters"
+              scopeBadge={`${period.cyYear} / ${period.pyYear}`}
+              options={quarterOptions}
+              value={qFilter}
+              onChange={(next) => startTransition(() => setQuarterFilter(next))}
+              placeholder="All Qs"
+              accent="indigo"
+              ariaLabel="Filter by Quarters"
             />
-            <span>Like-for-like months</span>
-          </label>
+
+            <CheckboxMultiSelect
+              label="Months"
+              scopeBadge={qResolved.isActive ? qResolved.checked.join(', ') : 'All Qs'}
+              options={monthOptions}
+              value={mFilter}
+              onChange={(next) => startTransition(() => setMonthFilter(next))}
+              placeholder="All months"
+              accent="cyan"
+              align="right"
+              ariaLabel="Filter by Months"
+            />
+          </div>
         </div>
 
         {/* Right: Theme Toggle moved to Header */}

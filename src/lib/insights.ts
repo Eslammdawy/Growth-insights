@@ -97,7 +97,7 @@ export function buildHeadline(
     const detractorPart = hasNeg ? ` Top detractor: ${fmtDriver(topDetractor!)}.` : '';
     return {
       kind: 'lost-only',
-      text: `${mLabel} declined −100.0% (${deltaFormatted}) in ${period.cyLabel} vs ${period.pyLabel} with no active CY sales.${detractorPart}`,
+      text: `${mLabel} declined −100% (${deltaFormatted}) in ${period.cyLabel} vs ${period.pyLabel} with no active CY sales.${detractorPart}`,
     };
   }
 
@@ -107,12 +107,12 @@ export function buildHeadline(
     if (hasPos && hasNeg) {
       return {
         kind: 'flat',
-        text: `${mLabel} held flat at ${cyFormatted} (0.0%) in ${period.cyLabel} vs ${period.pyLabel}. Top driver: ${fmtDriver(topContrib!)}; offset by top detractor: ${fmtDriver(topDetractor!)}.`,
+        text: `${mLabel} held flat at ${cyFormatted} (0%) in ${period.cyLabel} vs ${period.pyLabel}. Top driver: ${fmtDriver(topContrib!)}; offset by top detractor: ${fmtDriver(topDetractor!)}.`,
       };
     }
     return {
       kind: 'flat',
-      text: `${mLabel} held flat at ${cyFormatted} (0.0%) in ${period.cyLabel} vs ${period.pyLabel}.`,
+      text: `${mLabel} held flat at ${cyFormatted} (0%) in ${period.cyLabel} vs ${period.pyLabel}.`,
     };
   }
 

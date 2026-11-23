@@ -25,7 +25,16 @@ import { CheckboxFilterState, pruneCheckboxFilter } from '../lib/checkboxFilter'
 import { DataErrorKind } from '../lib/columnar';
 import { Metric } from '../lib/metrics';
 import { ParseProgress } from '../lib/parse';
-import { PeriodSelection, defaultSelection } from '../lib/periods';
+import {
+  PeriodSelection,
+  applyMonthFilterToPeriod,
+  applyQuarterFilterToPeriod,
+  buildPeriodSelection,
+  defaultSelection,
+  monthFilterState,
+  prunePeriodSelection,
+  quarterFilterState,
+} from '../lib/periods';
 import { workerClient } from '../workers/workerClient';
 import {
   HeatmapMode,
@@ -123,6 +132,8 @@ export interface DashboardState {
   setLine: (line: string | null) => void;
   setLines: (lines: string[]) => void;
   setPeriod: (patch: Partial<PeriodSelection>) => void;
+  setQuarterFilter: (next: CheckboxFilterState) => void;
+  setMonthFilter: (next: CheckboxFilterState) => void;
   setTxTypes: (txTypes: TxType[]) => void;
   setMainTypes: (mainTypes: string[]) => void;
   setSubTypes: (subTypes: string[]) => void;
@@ -340,8 +351,32 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   },
 
   setPeriod: (patch) => {
-    const next = { ...get().period, ...patch };
+    const st = get();
+    let next: PeriodSelection = { ...st.period, ...patch };
+    if (st.meta && (patch.cyYear !== undefined || patch.pyYear !== undefined)) {
+      next = prunePeriodSelection(st.meta.availability, next);
+    }
     set({ period: next });
+    syncHashToUrl(get());
+    void get().refreshAnalysis();
+  },
+
+  setQuarterFilter: (next) => {
+    const st = get();
+    const updated = st.meta
+      ? applyQuarterFilterToPeriod(st.meta.availability, st.period, next)
+      : buildPeriodSelection(st.period, next, monthFilterState(st.period));
+    set({ period: updated });
+    syncHashToUrl(get());
+    void get().refreshAnalysis();
+  },
+
+  setMonthFilter: (next) => {
+    const st = get();
+    const updated = st.meta
+      ? applyMonthFilterToPeriod(st.meta.availability, st.period, next)
+      : buildPeriodSelection(st.period, quarterFilterState(st.period), next);
+    set({ period: updated });
     syncHashToUrl(get());
     void get().refreshAnalysis();
   },

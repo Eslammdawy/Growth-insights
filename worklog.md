@@ -1,8 +1,8 @@
 # Worklog & Application Status (`worklog.md`)
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-11-23
 **Application**: Sales Growth Analyzer
-**Status**: Healthy — All TypeScript compiler checks (`tsc --noEmit`), Vitest unit, acceptance, export & converter tests (`46/46`), and production Vite build (`npm run build`) pass with zero errors.
+**Status**: Healthy — All TypeScript compiler checks (`tsc --noEmit`), Vitest unit, acceptance, export & converter tests (`47/47`), and production Vite build (`npm run build`) pass with zero errors.
 
 ---
 
@@ -131,22 +131,22 @@
 | `src/lib/config.ts` | Constants (`EXPANDABLE_SUBTYPES = ['Chain']`, `EXCLUDED_DISTRIBUTORS`, `GROWTH_BAND`, `WATERFALL_TOP_N`, `RETURNS_FLAG_FACTOR`, `RETURNS_MIN_GROSS`) | Updated & Verified |
 | `src/lib/columnar.ts` | Dictionary-encoded `StrColumn` & `Float64Array` `NumColumn` dataset codec + validation | Clean |
 | `src/lib/parse.ts` | Streaming `.xlsx` parser (`fflate` + chunked XML scanner) | Clean |
-| `src/lib/periods.ts` | Quarter/Month period resolution & like-for-like month matching | Clean |
+| `src/lib/periods.ts` | Quarter/Month multi-select (`CY ∪ PY` options, cascading `Qs → Months`), run-grouped labels & like-for-like resolution | Updated & Verified |
 | `src/lib/palette.ts` | Shared color-blind-safe palette tokens, `growthScaleStyle`, `contribPpScaleStyle`, and `treemapFillColor` | Updated & Verified |
 | `src/lib/metrics.ts` | `Units` & `Value` metric helpers, YoY Growth, `Contrib. %`, PVM, Customer retention/segments, and Returns helpers | Updated & Verified |
-| `src/lib/insights.ts` | Deterministic headline builder, waterfall builder, driver ranker, and growth concentration metrics | New & Verified |
-| `src/lib/format.ts` | Number, currency (`EGP`), unit price (`fmtPrice`), signed delta, percentage, and `Contrib. %` (`fmtPp`) formatters | Updated & Verified |
+| `src/lib/insights.ts` | Deterministic headline builder (0-decimal percentages), waterfall builder, driver ranker, and growth concentration metrics | Updated & Verified |
+| `src/lib/format.ts` | Number, currency (`EGP`), unit price (`fmtPrice`), signed delta, and 0-decimal percentage/`Contrib. %` (`fmtPct`, `fmtGrowth`, `fmtPp`) formatters | Updated & Verified |
 | `src/lib/aggregate.ts` | Single-pass 5-level aggregator (`subtype`, `distributor`, `chain`, `territory`, `customer`), CY item-to-line reallocation, `excludeDistributors`, `gross`/`grossTotals`, `customerInsights`, `insights`, `analyzeItems` | Updated & Verified |
 | `src/lib/checkboxFilter.ts` | Pure state engine for Excel-style checkbox filters (`ALL_CHECKED`, `resolveCheckboxFilter`, `toggleCheckboxOption`, `selectOnlyCheckboxOption`, `toggleAllCheckboxOptions`, `pruneCheckboxFilter`) | New & Verified |
 | `src/lib/checkboxFilter.test.ts` | 8 Vitest unit tests covering checkbox toggling, `Only`, draft-empty handling, smart `exclude`/`include` display mode, and sticky scope pruning | 8/8 Passing |
-| `src/lib/hashState.ts` | URL hash serialization (`dlv`, `ret`, `hmm`, `excludeDistributors`), parsing, `DatasetMeta` validation, and `useSyncExternalStore` subscription | Updated & Verified |
-| `src/lib/exportExcel.ts` | Excel (`.xlsx`) export for `LevelTable` and Defector Watchlist (`exportDefectorWatchlistToExcel`) | Updated & Verified |
-| `src/lib/acceptance.test.ts` | 29 Vitest acceptance, invariant, Territory×Month, Contribution, PVM, Item reallocation, Chains level, Waterfall, Customer Dynamics, SubType/Chain normalization (`Ezzaby`, `Chain`, `Retail → Private`, `Stores+Private`), Exclude-Distributor & Returns tests | 29/29 Passing |
-| `src/lib/exportExcel.test.ts` | 5 Vitest tests verifying `.xlsx` export headers, row calculations, optional returns columns, and all-levels export | 5/5 Passing |
+| `src/lib/hashState.ts` | URL hash serialization (`q`, `excludeQ`, `m`, `excludeM`, `dlv`, `ret`, `hmm`, `excludeDistributors`), parsing, `DatasetMeta` validation, and `useSyncExternalStore` subscription | Updated & Verified |
+| `src/lib/exportExcel.ts` | Excel (`.xlsx`) export for `LevelTable` and Defector Watchlist (`exportDefectorWatchlistToExcel`) with 0-decimal percentage display formats | Updated & Verified |
+| `src/lib/acceptance.test.ts` | 30 Vitest acceptance, invariant, Territory×Month, Contribution, PVM, Item reallocation, Chains level, Waterfall, Customer Dynamics, SubType/Chain normalization, multi-select Quarters/Months & 0-decimal percentage tests | 30/30 Passing |
+| `src/lib/exportExcel.test.ts` | 5 Vitest tests verifying `.xlsx` export headers, row calculations, 0-decimal percentage `.z` formats, optional returns columns, and all-levels export | 5/5 Passing |
 | `src/workers/data.worker.ts` | Web Worker hosting dataset, `analyze`, `analyzeItems`, and request cancellation | Verified |
 | `src/workers/workerClient.ts` | Promise RPC wrapper for `data.worker.ts` with abort/cancellation tracking | Verified |
-| `src/store/useDashboardStore.ts` | Zustand store (`driverLevel`, `showReturns`, `heatmapMode`, `customerStatusFilter`, `excludedDistributors`, filters, URL hash sync) | Updated & Verified |
-| `src/components/TopBar.tsx` | Header with HPG logo (`public/hpg-logo.jpg`), period banner, Units/Value toggle, period controls, progress bar | Updated & Verified |
+| `src/store/useDashboardStore.ts` | Zustand store (`setQuarterFilter`, `setMonthFilter`, `driverLevel`, `showReturns`, `heatmapMode`, `customerStatusFilter`, `excludedDistributors`, filters, URL hash sync) | Updated & Verified |
+| `src/components/TopBar.tsx` | Header with HPG logo (`public/hpg-logo.jpg`), period banner, Units/Value toggle, cascading multi-select Quarters/Months `CheckboxMultiSelect` controls, progress bar | Updated & Verified |
 | `src/components/CheckboxMultiSelect.tsx` | Shared Excel-style searchable checkbox dropdown with tri-state `Select all`, per-row `Only`, draft-empty handling, and smart `Except`/`N of M` summary | New & Verified |
 | `src/components/Filters.tsx` | Guide Report banner (`Line → Brand → Product` multi-select + Excel-style `Distributor` checkbox filter with smart `Excluding:` / `Distributor:` chips) | Updated & Verified |
 | `src/components/DrillChips.tsx` | Active cross-filter chip bar (`SubType`, `Chain`, `Distributor`, `Territory`, `Brick`, `Customer`, `Item`) | Verified |
@@ -263,14 +263,33 @@
   - Verified against `public/data/sales.json.gz`: `'Retail'` is absent from `meta.subTypes` and `levels.subtype` (19 SubTypes), and all 3 previously-`Retail` customers normalize to `Private` with `subTypeOthers = []`.
 - **Files Touched**: `src/lib/aggregate.ts`, `src/lib/acceptance.test.ts`, `README.md`, `worklog.md`.
 
+### 1.24 Multi-Select Quarters & Months Filters + 0-Decimal Percentage Formatting (2026-11-23)
+- **Cascading Multi-Select Period Controls (`src/lib/periods.ts`, `src/lib/hashState.ts`, `src/store/useDashboardStore.ts`, `src/components/TopBar.tsx`)**:
+  - Replaced the single-select `All Qs` and `All months` `<select>` controls in `TopBar.tsx` with shared Excel-style `CheckboxMultiSelect` dropdowns (matching the Distributor filter), independent of Guide Report's `Reset filters`.
+  - Added `CY ∪ PY` availability helpers (`availableMonthsForYears`, `availableQuartersForYears`, `availableMonthsForQuarters`) and cascading `applyQuarterFilterToPeriod`, `applyMonthFilterToPeriod`, and `prunePeriodSelection` helpers in `src/lib/periods.ts` so Quarters narrow Months while keeping/pruning existing Month include/exclude intent (`pruneCheckboxFilter`).
+  - Extended `PeriodSelection` with optional `quarters`, `excludedQuarters`, `months`, and `excludedMonths` (omitted when empty to preserve `defaultSelection()` compatibility), updated `resolvePeriod` and run-grouped period labels (`Jul, Sep–Oct-26`, `Q1, Q3-26`), added store actions `setQuarterFilter` and `setMonthFilter`, and synced `q`, `excludeQ`, `m`, and `excludeM` in `src/lib/hashState.ts`.
+- **0-Decimal Percentage Formatting Across UI, Charts & Excel Exports (`src/lib/format.ts`, `src/lib/insights.ts`, `src/components/CustomerDynamics.tsx`, `src/lib/exportExcel.ts`)**:
+  - Updated `fmtPct`, `fmtPp`, `fmtGrowth` (`−100%`), `buildHeadline` (`−100%`, `0%`), and `CustomerDynamics.tsx` (`Stable band: ±5%`) so all percentages (YoY Growth %, Contrib. %, Returns %, NRR, Retained/New Growth Shares, concentration shares, and chart axes) round to 0 decimals via symmetric half-up `round0` (normalizing `±0%` to `0%`).
+  - Updated Excel cell display formats in `src/lib/exportExcel.ts` to `+0%;-0%;0%`, `+0"%";-0"%";0"%"`, and `0%` while preserving raw unrounded float cell values for Excel formulas, and sanitized non-contiguous period labels in `.xlsx` filenames (`sanitizeFilenamePart`).
+- **Tests (`src/lib/acceptance.test.ts`, `src/lib/exportExcel.test.ts`)**:
+  - Updated Tests `5`, `12`, and `19` for 0-decimal percentage formatting and multi-quarter/multi-month hash validation & pruning; added Test `30` covering `CY ∪ PY` options, cascading `Qs → Months` intent pruning, non-contiguous/partial-quarter resolution, and multi-month aggregation; updated `src/lib/exportExcel.test.ts` to assert 0-decimal `.z` number formats alongside unrounded `.v` float values.
+- **Files Touched**: `src/lib/periods.ts`, `src/lib/hashState.ts`, `src/store/useDashboardStore.ts`, `src/components/TopBar.tsx`, `src/lib/format.ts`, `src/lib/insights.ts`, `src/components/CustomerDynamics.tsx`, `src/lib/exportExcel.ts`, `src/lib/acceptance.test.ts`, `src/lib/exportExcel.test.ts`, `README.md`, `worklog.md`.
+
+### 1.25 Compact TopBar Alignment & Badge / Like-for-Like Toggle Removal (2026-11-23)
+- **Header Space & Height Alignment (`src/components/TopBar.tsx`)**:
+  - Removed the dataset source pill badge (`HPG Sales (2025, 2026)`) and unused `Database` / `sourceName` selector references to reclaim horizontal header space.
+  - Removed the `Like-for-like months` checkbox from the TopBar (`likeForLike: true` remains enabled by default in `defaultSelection` and `useDashboardStore.ts`) so the Metric toggle and Period Selector fit cleanly on a single slim row.
+  - Tightened header padding (`py-1.5`), flex gaps (`gap-2` / `gap-2.5`), logo sizing (`-my-1 h-10 sm:h-11`), and Period Selector vertical padding (`py-0.5`) so the nested `Quarters` and `Months` `CheckboxMultiSelect` pills sit flush with surrounding controls.
+- **Files Touched**: `src/components/TopBar.tsx`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
-- **Automated Tests (`npm test`)**: Passed (`46/46` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/acceptance.test.ts` (29 tests), `src/lib/exportExcel.test.ts` (5 tests), and `scripts/convert.test.ts` (4 tests)).
-- **Production Build (`npm run build`)**: Passed cleanly in `5.47s` with zero new runtime dependencies. `public/data/sales.json.gz` remains `5.64 MiB` (`5,908,753 bytes`). Lazy-loaded chunk sizes:
-  - `GrowthDrivers-*.js`: `22.37 kB` (`6.73 kB` gzip)
+- **Automated Tests (`npm test`)**: Passed (`47/47` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/acceptance.test.ts` (30 tests), `src/lib/exportExcel.test.ts` (5 tests), and `scripts/convert.test.ts` (4 tests)).
+- **Production Build (`npm run build`)**: Passed cleanly in `5.58s` with zero new runtime dependencies. `public/data/sales.json.gz` remains `5.64 MiB` (`5,908,753 bytes`). Lazy-loaded chunk sizes:
+  - `GrowthDrivers-*.js`: `22.36 kB` (`6.73 kB` gzip)
   - `CustomerDynamics-*.js`: `26.52 kB` (`6.75 kB` gzip)
   - `MonthChart-*.js`: `43.25 kB` (`10.89 kB` gzip)
-  - `data.worker-*.js`: `41.71 kB`
+  - `data.worker-*.js`: `43.29 kB`
