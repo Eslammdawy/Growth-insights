@@ -37,9 +37,9 @@ The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG 
   - **Pure Volume vs. Mix**: Volume Effect decomposes into $\text{Pure Volume Effect} = (\text{CY}_{Q,i} - \text{PY}_{Q,i}) \times \bar{P}_{\text{PY}}$ and $\text{Mix Effect} = \text{Volume Effect} - \text{Pure Volume Effect}$.
   - **New & Lost Business**: Rows with $\text{PY}_Q = 0$ allocate $\Delta V_i$ to `newEffect`; rows with $\text{CY}_Q = 0$ allocate $\Delta V_i$ to `lostEffect`, guaranteeing exact additivity: $\text{Volume} + \text{Price} + \text{New} + \text{Lost} = \Delta V_{\text{total}}$.
 - **Gross Sales, Returns & Returns Rate (`src/lib/metrics.ts`)**:
-  - **Gross Sales**: $\text{Gross} = \sum \text{Value where TransactionType} = \text{'Sales'}$.
-  - **Returns**: $\text{Returns} = \text{Gross} - \text{Net}$ (algebraically equal to $|\sum \text{Value where TransactionType} = \text{'Return Sales'}|$ when both transaction types are active; `0` when `Return Sales` is deselected).
-  - **Returns Rate**: $\text{Returns Rate} = \frac{\text{Returns}}{\text{Gross}} \times 100$ (shown as `–` if $\text{Gross} \le 0$). A row is flagged when $\text{Returns Rate}_i > 1.5 \times \text{Portfolio Returns Rate}$ and $\text{CY Gross}_i \ge 10{,}000\text{ EGP}$.
+  - **Gross Sales**: $\text{Gross} = \sum \text{Sales}$ (evaluated in the active metric: `Value` or `Units`).
+  - **Returns**: $\text{Returns} = \text{Gross} - \text{Net}$ (algebraically equal to $|\sum \text{Return Sales}|$ when both transaction types are active; `0` when `Return Sales` is deselected).
+  - **Returns Rate**: $\text{Returns Rate} = \frac{\text{Returns}}{\text{Gross}} \times 100$ computed on the active metric (`Units` or `Value` via `returnsRateForMetric`, shown as `–` if $\text{Gross} \le 0$). A row is flagged when $\text{Returns Rate}_i > 1.5 \times \text{Portfolio Returns Rate}$ and its CY Gross Value materiality floor holds ($\text{CY Gross}_i \ge 10{,}000\text{ EGP}$).
 - **Growth Concentration & Dominance Flag (`src/lib/insights.ts`)**:
   - **Top-$N$ Positive Share**: $\frac{\sum_{i=1}^{N} \Delta_i^+}{\sum_{\Delta_i > 0} \Delta_i}$ across rows with $\Delta_i > 0$.
   - **Top-$N$ Negative Share**: $\frac{\sum_{i=1}^{N} |\Delta_i^-|}{\sum_{\Delta_i < 0} |\Delta_i|}$ across rows with $\Delta_i < 0$.
@@ -56,9 +56,13 @@ The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG 
     - **Gross Retention (GRR)**: $\frac{\sum_{\text{PY}_i > 0 \land \text{CY}_i > 0} \min(\text{CY}_i, \text{PY}_i)}{|\text{PY}_{\text{active}}|} \in [0, 1]$
     - **Lost Churn Rate**: $\frac{\sum_{\text{Lost}} \text{PY}_i}{|\text{PY}_{\text{active}}|}$ and **Contraction Rate**: $\frac{\sum_{\text{Retained, }\Delta_i < 0} |\Delta_i|}{|\text{PY}_{\text{active}}|}$ (satisfying $\text{GRR} + \text{Contraction Rate} + \text{Churn Rate} = 1$)
     - **New-Business Rate**: $\frac{\sum_{\text{New}} \text{CY}_i}{|\text{PY}_{\text{active}}|}$ (satisfying $\text{NRR} + \text{New-Business Rate} = 1 + g$)
-- **KPI Cards (`src/components/KpiCards.tsx`)**:
-  - Displays 3 aligned KPI cards: Current Period (with Prior Period figure shown in the metadata below), YoY Growth %, and YoY Growth ($\Delta$).
-  - Displays a live monthly CY-vs-PY mini sparkline under YoY Growth % comparing trends across the quarter.
+- **KPI Cards (`src/components/KpiCards.tsx`, `src/lib/kpi.ts`)**:
+  - Displays 5 auto-fit KPI cards side-by-side in a single horizontal row (`grid-cols-5`), each with an interactive `KpiInfoTooltip` (`i` formula popover):
+    1. **Current Period**: CY total, Prior Period figure, conditional **Portfolio Share** pill (when `Line` / `Brand` / `Product` filters are active), and the **companion metric** (`Units` ↔ `Value` with YoY %).
+    2. **YoY Growth %**: Headline YoY %, status pill, **latest-month pace** vs. period average (`Accelerating` / `Slowing` / `On pace` with a `±2pp` deadband), and an interactive monthly CY-vs-PY **`MonthlySparkline`** with per-month hover/focus tooltips.
+    3. **YoY Growth ($\Delta$)**: Signed `CY − PY`, **Monthly Avg $\Delta$** pill (when 2+ months are active), **Top Driver / Top Detractor** preview synced to `driverLevel`, and a quick **`Drivers →`** button to expand and scroll to `#section-drivers`.
+    4. **Active Customers**: CY active customer count with YoY %, **Avg / Active** (with YoY %), customer movement (`PY · +new · −lost`), and a quick **`Dynamics →`** button to expand and scroll to `#section-customer-dynamics`.
+    5. **Returns Rate**: Metric-synced CY Returns Rate (`Units` or `Value`), `Elevated` alert badge (`> 1.25×` PY and `≥ 1%`), PY rate with percentage-point shift, `Returns` vs. `Gross` figures, and an inline **`Show in tables`** toggle synced with `showReturns`.
 - **Table Value Columns**:
   - `PY`, `CY`, `YoY Growth` ($\Delta$), `YoY Growth %`, `Contrib. %` (with diverging inline magnitude bars), and optional `Returns %` (behind the `"Show returns"` toggle, with warning flags).
 
@@ -78,7 +82,7 @@ The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG 
 Every visual on the dashboard includes: (1) an `sr-only` text summary alternative and an interactive **Chart / Table** toggle button, (2) full **dark-mode** support, (3) formatted tooltips via [`src/lib/format.ts`](src/lib/format.ts), and (4) a meaningful **empty state** with a filter reset button.
 
 1. **Growth Drivers — Contribution Bridge & Narrative (`src/components/GrowthDrivers.tsx`, `#section-drivers`)**:
-   - Deterministic plain-English headline banner (`buildHeadline`) covering 6 portfolio edge cases, accompanied by concentration chips (`Top 5` share of gains & `Top 1` detractor share of decline), a single-entity dominance warning badge (`>50%` of positive growth), and a portfolio Returns Rate chip (`Returns rate %` vs `PY %`, highlighted when elevated `> 1.25×` PY).
+   - Deterministic plain-English headline banner (`buildHeadline`) covering 6 portfolio edge cases, accompanied by concentration chips (`Top 5` share of gains & `Top 1` detractor share of decline), a single-entity dominance warning badge (`>50%` of positive growth), and a metric-synced portfolio Returns Rate chip (`Returns rate %` vs `PY %`, highlighted when elevated `> 1.25×` PY and `≥ 1%`).
    - Interactive horizontal contribution waterfall (`buildWaterfall`) bridging `PY` → Top positive drivers → Top negative detractors → `Other growth / decline` → `CY` across `SubType`, `Chains`, `Territory`, or `Item`, alongside clickable Top-5 Contributors and Top-5 Detractors strips.
 2. **Upgraded Monthly PY vs CY & YoY % (`src/components/MonthChart.tsx`)**:
    - Recharts `ComposedChart` pairing `PY` and `CY` bars (with compact outside-end labels) on the primary left Y-axis with a `YoY Growth %` line overlay on a secondary right Y-axis.
@@ -158,7 +162,7 @@ Any row under an expandable `SubType` whose `Chain` is empty/null is grouped int
 npm install          # Install dependencies
 npm run convert      # Stream-convert Py 2025 + Cy 2026 .xlsx workbooks -> public/data/sales.json.gz
 npm run dev          # Start Vite dev server
-npm run test         # Run Vitest unit, acceptance & export test suite (47 tests across 4 files)
+npm run test         # Run Vitest unit, acceptance & export test suite (57 tests across 5 files)
 npm run typecheck    # Run TypeScript compiler check (tsc --noEmit)
 npm run build        # Typecheck and build production bundle to dist/
 ```

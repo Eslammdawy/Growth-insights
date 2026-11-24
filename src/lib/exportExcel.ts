@@ -8,7 +8,7 @@ import {
   Sums,
   contributionPp,
   deriveRow,
-  returnsRatePct,
+  returnsRateForMetric,
 } from './metrics';
 
 function formatGrowthCell(g: Growth): number | string {
@@ -232,7 +232,7 @@ export function exportLevelTableToExcel({
 
     const grossCy = row.gross ? (metric === 'units' ? row.gross.cyQ : row.gross.cyV) : d.cy;
     const returnsCy = d.cy - grossCy;
-    const retPct = row.gross ? returnsRatePct(row.sums.cyV, row.gross.cyV) : null;
+    const retPct = returnsRateForMetric(row.sums, row.gross, metric, 'cy');
     const retPctCell: number | string = retPct !== null ? retPct / 100 : 'â€“';
     return [d.py, d.cy, d.delta, growthVal, contribVal, grossCy, returnsCy, retPctCell, statusVal];
   };
@@ -454,7 +454,7 @@ export function exportAllLevelsToExcel({
     const returnsCyQ = sums.cyQ - grossCyQ;
     const grossCyV = gross ? gross.cyV : sums.cyV;
     const returnsCyV = sums.cyV - grossCyV;
-    const retPct = gross ? returnsRatePct(sums.cyV, gross.cyV) : null;
+    const retPct = returnsRateForMetric(sums, gross, metric, 'cy');
     const retPctCell: number | string = retPct !== null ? retPct / 100 : 'â€“';
 
     return [...base, grossCyQ, returnsCyQ, grossCyV, returnsCyV, retPctCell, statusVal];

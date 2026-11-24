@@ -465,4 +465,49 @@ describe('exportLevelTableToExcel', () => {
       appendSheetSpy.mockRestore();
     }
   });
+
+  it('computes Returns % on Units when exportLevelTableToExcel is called with metric: units', () => {
+    const appendSheetSpy = vi.spyOn(XLSX.utils, 'book_append_sheet');
+    try {
+      // Units returns = (100 - 80) / 100 = 20%; EGP returns = (10000 - 9500) / 10000 = 5%
+      exportLevelTableToExcel({
+        level: 'territory',
+        label: 'Territory',
+        rows: [
+          {
+            id: 'terr-alex',
+            field: 'Territory',
+            value: 'Alex',
+            label: 'Alex',
+            sums: { pyQ: 100, pyV: 10000, cyQ: 80, cyV: 9500 },
+            gross: { pyQ: 100, pyV: 10000, cyQ: 100, cyV: 10000 },
+            rowCount: 1,
+          },
+        ],
+        itemsByRow: {
+          'terr-alex': [
+            itemRow(
+              'terr-alex|U',
+              'Item U',
+              'Brand U',
+              { pyQ: 100, pyV: 10000, cyQ: 80, cyV: 9500 },
+              { pyQ: 100, pyV: 10000, cyQ: 100, cyV: 10000 },
+            ),
+          ],
+        },
+        period: { pyLabel: 'Q3-2025', cyLabel: 'Q3-2026' },
+        metric: 'units',
+        showReturns: true,
+      });
+
+      const [, wsUnits] = appendSheetSpy.mock.calls[appendSheetSpy.mock.calls.length - 1];
+      const dataUnits = XLSX.utils.sheet_to_json(wsUnits, { header: 1 }) as (string | number)[][];
+      expect(dataUnits[0]).toContain('CY Gross [Units]');
+      expect(dataUnits[0]).toContain('CY Returns [Units]');
+      expect(dataUnits[1]).toEqual(['Alex', 'Item U', 'Brand U', 100, 80, -20, -0.2, -20, 100, -20, 0.2, 'Declining']);
+      expect(wsUnits['K2']?.z).toBe('0%');
+    } finally {
+      appendSheetSpy.mockRestore();
+    }
+  });
 });

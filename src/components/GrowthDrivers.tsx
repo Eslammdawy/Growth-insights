@@ -35,7 +35,7 @@ import {
   growthConcentration,
   rankDrivers,
 } from '../lib/insights';
-import { METRIC_LABEL, deriveRow, isZero, returnsRatePct } from '../lib/metrics';
+import { METRIC_LABEL, deriveRow, isZero, returnsRateForMetric } from '../lib/metrics';
 import { SHARED_PALETTE } from '../lib/palette';
 import { useDashboardStore } from '../store/useDashboardStore';
 
@@ -137,16 +137,17 @@ export const GrowthDrivers: React.FC = () => {
   const bothTxTypesIncluded = txTypes.includes('Sales') && txTypes.includes('Return Sales');
   const cyReturnsRatePct =
     bothTxTypesIncluded && result.grossTotals
-      ? returnsRatePct(result.totals.cyV, result.grossTotals.cyV)
+      ? returnsRateForMetric(result.totals, result.grossTotals, metric, 'cy')
       : null;
   const pyReturnsRatePct =
     bothTxTypesIncluded && result.grossTotals
-      ? returnsRatePct(result.totals.pyV, result.grossTotals.pyV)
+      ? returnsRateForMetric(result.totals, result.grossTotals, metric, 'py')
       : null;
   const returnsRateElevated =
     cyReturnsRatePct !== null &&
     pyReturnsRatePct !== null &&
-    cyReturnsRatePct > pyReturnsRatePct * 1.25;
+    cyReturnsRatePct > pyReturnsRatePct * 1.25 &&
+    cyReturnsRatePct >= 1;
 
   const getStepFill = (step: WaterfallStep) => {
     switch (step.kind) {
@@ -295,7 +296,7 @@ export const GrowthDrivers: React.FC = () => {
                 )}
                 {cyReturnsRatePct !== null && (
                   <span
-                    title="Portfolio Returns Rate = (−Return Sales Value) / Gross Sales Value × 100. Highlighted in red when CY rate exceeds 1.25× PY rate."
+                    title={`Portfolio Returns Rate (${METRIC_LABEL[metric]}) = (−Return Sales) / Gross Sales × 100. Highlighted in red when CY rate exceeds 1.25× PY rate (and is ≥ 1%).`}
                     className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-semibold tabular-nums ${
                       returnsRateElevated
                         ? 'bg-rose-500/15 font-bold text-rose-800 ring-1 ring-rose-500/40 dark:bg-rose-500/20 dark:text-rose-300'

@@ -27,8 +27,8 @@ import {
   contributionPp,
   deriveRow,
   emptySums,
-  isReturnsFlagged,
-  returnsRatePct,
+  isRowReturnsFlagged,
+  returnsRateForMetric,
 } from '../lib/metrics';
 import { StatusFilter, useDashboardStore } from '../store/useDashboardStore';
 
@@ -126,7 +126,7 @@ function OthersBadge({ others, fieldName }: { others?: string[]; fieldName: stri
   );
 }
 
-function sortValue(r: { row: GroupRow; d: DerivedRow }, id: SortId, totalPy: number): number | string {
+function sortValue(r: { row: GroupRow; d: DerivedRow }, id: SortId, totalPy: number, metric: Metric): number | string {
   switch (id) {
     case 'label':
       return r.row.label;
@@ -143,17 +143,23 @@ function sortValue(r: { row: GroupRow; d: DerivedRow }, id: SortId, totalPy: num
       return pp !== null ? pp : r.d.delta;
     }
     case 'returns': {
-      const rate = r.row.gross ? returnsRatePct(r.row.sums.cyV, r.row.gross.cyV) : null;
+      const rate = returnsRateForMetric(r.row.sums, r.row.gross, metric, 'cy');
       return rate !== null ? rate : -Infinity;
     }
   }
 }
 
-function sortList<T extends { row: GroupRow; d: DerivedRow }>(list: T[], id: SortId, desc: boolean, totalPy: number): T[] {
+function sortList<T extends { row: GroupRow; d: DerivedRow }>(
+  list: T[],
+  id: SortId,
+  desc: boolean,
+  totalPy: number,
+  metric: Metric,
+): T[] {
   const dir = desc ? -1 : 1;
   return [...list].sort((a, b) => {
-    const va = sortValue(a, id, totalPy);
-    const vb = sortValue(b, id, totalPy);
+    const va = sortValue(a, id, totalPy, metric);
+    const vb = sortValue(b, id, totalPy, metric);
     if (typeof va === 'string' || typeof vb === 'string') return dir * String(va).localeCompare(String(vb));
     return va === vb ? 0 : va > vb ? dir : -dir;
   });
@@ -416,10 +422,8 @@ export const LevelTableRow = React.memo<LevelTableRowProps>(function LevelTableR
       {showReturns && (
         <td className="px-3 py-1.5 text-right tabular-nums">
           {(() => {
-            const retPct = r.gross ? returnsRatePct(r.sums.cyV, r.gross.cyV) : null;
-            const flagged = r.gross
-              ? isReturnsFlagged(r.sums.cyV, r.gross.cyV, portfolioReturnsRatePct)
-              : false;
+            const retPct = returnsRateForMetric(r.sums, r.gross, metric, 'cy');
+            const flagged = isRowReturnsFlagged(r.sums, r.gross, metric, portfolioReturnsRatePct);
             return (
               <div className="inline-flex items-center justify-end gap-1.5">
                 {flagged && (
@@ -517,7 +521,7 @@ export const LevelTable: React.FC<LevelTableProps> = ({ level }) => {
   const bothTxTypes = txTypes.includes('Sales') && txTypes.includes('Return Sales');
   const effectiveShowReturns = showReturns && bothTxTypes;
   const portfolioReturnsRatePct =
-    bothTxTypes && totals && grossTotals ? returnsRatePct(totals.cyV, grossTotals.cyV) : null;
+    bothTxTypes && totals && grossTotals ? returnsRateForMetric(totals, grossTotals, metric, 'cy') : null;
 
   // Re-fetch item breakdowns of expanded rows after the analysis was refreshed (filters changed).
   useEffect(() => {
@@ -580,10 +584,10 @@ export const LevelTable: React.FC<LevelTableProps> = ({ level }) => {
       );
     }
     if (topN) {
-      const byDelta = sortList(list, 'delta', true, totalPy);
+      const byDelta = sortList(list, 'delta', true, totalPy, metric);
       list = topN > 0 ? byDelta.slice(0, topN) : byDelta.slice(topN).reverse();
     }
-    return sortList(list, sort.id, sort.desc, totalPy);
+    return sortList(list, sort.id, sort.desc, totalPy, metric);
   }, [rowList, metric, status, level, deferredSearch, topN, sort, totalPy]);
 
   const maxMag = useMemo(() => {
@@ -615,6 +619,7 @@ export const LevelTable: React.FC<LevelTableProps> = ({ level }) => {
           sort.id,
           sort.desc,
           totalPy,
+          metric,
         );
         for (const it of items) out.push({ kind: 'item', key: it.row.id, row: it.row, d: it.d, depth });
       }
@@ -630,6 +635,7 @@ export const LevelTable: React.FC<LevelTableProps> = ({ level }) => {
           sort.id,
           sort.desc,
           totalPy,
+          metric,
         );
         for (const ch of chains) {
           const ct: ItemTarget = { level: 'subtype', value: r.value, chain: ch.row.value };
@@ -699,7 +705,7 @@ export const LevelTable: React.FC<LevelTableProps> = ({ level }) => {
   const colCount = 6 + extraCols + (effectiveShowReturns ? 1 : 0);
   const total = deriveRow(tableTotals, metric);
   const totalContribPp = contributionPp(total.delta, totalPy);
-  const totalReturnsPct = returnsRatePct(tableTotals.cyV, tableGrossTotals.cyV);
+  const totalReturnsPct = returnsRateForMetric(tableTotals, tableGrossTotals, metric, 'cy');
   const isPartialLevel = level === 'distributor' || level === 'chain';
   const label = LEVEL_LABEL[level];
   const pluralLabel = label.endsWith('s') ? label.toLowerCase() : `${label.toLowerCase()}s`;

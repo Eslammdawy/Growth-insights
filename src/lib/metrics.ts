@@ -486,5 +486,44 @@ export function isReturnsFlagged(
   return rowRate > RETURNS_FLAG_FACTOR * portfolioRatePct;
 }
 
+/**
+ * Returns Rate in percentage (`(−Returns) / Gross × 100`) for the requested metric and period side.
+ * Returns `null` when `gross` is missing or `Gross ≤ 0`.
+ */
+export function returnsRateForMetric(
+  net: Sums,
+  gross: Sums | undefined,
+  metric: Metric,
+  side: 'cy' | 'py' = 'cy',
+): number | null {
+  if (!gross) return null;
+  if (metric === 'units') {
+    return side === 'cy'
+      ? returnsRatePct(net.cyQ, gross.cyQ)
+      : returnsRatePct(net.pyQ, gross.pyQ);
+  }
+  return side === 'cy'
+    ? returnsRatePct(net.cyV, gross.cyV)
+    : returnsRatePct(net.pyV, gross.pyV);
+}
+
+/**
+ * Flags a row when its CY Returns Rate (on the active metric) exceeds
+ * `RETURNS_FLAG_FACTOR × portfolioRatePct` AND its CY Gross Value meets
+ * the `RETURNS_MIN_GROSS` (10,000 EGP) materiality floor.
+ */
+export function isRowReturnsFlagged(
+  rowNet: Sums,
+  rowGross: Sums | undefined,
+  metric: Metric,
+  portfolioRatePct: number | null,
+): boolean {
+  if (portfolioRatePct === null || portfolioRatePct <= 0 || !rowGross) return false;
+  if (rowGross.cyV < RETURNS_MIN_GROSS) return false;
+  const rowRate = returnsRateForMetric(rowNet, rowGross, metric, 'cy');
+  if (rowRate === null) return false;
+  return rowRate > RETURNS_FLAG_FACTOR * portfolioRatePct;
+}
+
 
 

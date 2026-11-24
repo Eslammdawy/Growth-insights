@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-11-23
 **Application**: Sales Growth Analyzer
-**Status**: Healthy — All TypeScript compiler checks (`tsc --noEmit`), Vitest unit, acceptance, export & converter tests (`47/47`), and production Vite build (`npm run build`) pass with zero errors.
+**Status**: Healthy — All TypeScript compiler checks (`tsc --noEmit`), Vitest unit, acceptance, export & converter tests (`57/57`), and production Vite build (`npm run build`) pass with zero errors.
 
 ---
 
@@ -133,16 +133,18 @@
 | `src/lib/parse.ts` | Streaming `.xlsx` parser (`fflate` + chunked XML scanner) | Clean |
 | `src/lib/periods.ts` | Quarter/Month multi-select (`CY ∪ PY` options, cascading `Qs → Months`), run-grouped labels & like-for-like resolution | Updated & Verified |
 | `src/lib/palette.ts` | Shared color-blind-safe palette tokens, `growthScaleStyle`, `contribPpScaleStyle`, and `treemapFillColor` | Updated & Verified |
-| `src/lib/metrics.ts` | `Units` & `Value` metric helpers, YoY Growth, `Contrib. %`, PVM, Customer retention/segments, and Returns helpers | Updated & Verified |
+| `src/lib/metrics.ts` | `Units` & `Value` metric helpers, YoY Growth, `Contrib. %`, PVM, Customer retention/segments, and metric-aware Returns helpers (`returnsRateForMetric`, `isRowReturnsFlagged`) | Updated & Verified |
+| `src/lib/kpi.ts` | Pure KPI card helpers (`computePortfolioShare`, `computeLatestMonthPace`, `computeMonthlyAvgDelta`, `computeReturnsSummary`) | New & Verified |
+| `src/lib/kpi.test.ts` | 9 Vitest unit tests covering `returnsRateForMetric`, `isRowReturnsFlagged`, portfolio share, latest-month pace, monthly avg Δ, and returns summary | New & Verified (9/9 Passing) |
 | `src/lib/insights.ts` | Deterministic headline builder (0-decimal percentages), waterfall builder, driver ranker, and growth concentration metrics | Updated & Verified |
 | `src/lib/format.ts` | Number, currency (`EGP`), unit price (`fmtPrice`), signed delta, and 0-decimal percentage/`Contrib. %` (`fmtPct`, `fmtGrowth`, `fmtPp`) formatters | Updated & Verified |
 | `src/lib/aggregate.ts` | Single-pass 5-level aggregator (`subtype`, `distributor`, `chain`, `territory`, `customer`), CY item-to-line reallocation, `excludeDistributors`, `gross`/`grossTotals`, `customerInsights`, `insights`, `analyzeItems` | Updated & Verified |
 | `src/lib/checkboxFilter.ts` | Pure state engine for Excel-style checkbox filters (`ALL_CHECKED`, `resolveCheckboxFilter`, `toggleCheckboxOption`, `selectOnlyCheckboxOption`, `toggleAllCheckboxOptions`, `pruneCheckboxFilter`) | New & Verified |
 | `src/lib/checkboxFilter.test.ts` | 8 Vitest unit tests covering checkbox toggling, `Only`, draft-empty handling, smart `exclude`/`include` display mode, and sticky scope pruning | 8/8 Passing |
 | `src/lib/hashState.ts` | URL hash serialization (`q`, `excludeQ`, `m`, `excludeM`, `dlv`, `ret`, `hmm`, `excludeDistributors`), parsing, `DatasetMeta` validation, and `useSyncExternalStore` subscription | Updated & Verified |
-| `src/lib/exportExcel.ts` | Excel (`.xlsx`) export for `LevelTable` and Defector Watchlist (`exportDefectorWatchlistToExcel`) with 0-decimal percentage display formats | Updated & Verified |
+| `src/lib/exportExcel.ts` | Excel (`.xlsx`) export for `LevelTable` and Defector Watchlist (`exportDefectorWatchlistToExcel`) with 0-decimal percentage display formats and metric-synced `Returns %` | Updated & Verified |
 | `src/lib/acceptance.test.ts` | 30 Vitest acceptance, invariant, Territory×Month, Contribution, PVM, Item reallocation, Chains level, Waterfall, Customer Dynamics, SubType/Chain normalization, multi-select Quarters/Months & 0-decimal percentage tests | 30/30 Passing |
-| `src/lib/exportExcel.test.ts` | 5 Vitest tests verifying `.xlsx` export headers, row calculations, 0-decimal percentage `.z` formats, optional returns columns, and all-levels export | 5/5 Passing |
+| `src/lib/exportExcel.test.ts` | 6 Vitest tests verifying `.xlsx` export headers, row calculations, 0-decimal percentage `.z` formats, optional metric-synced returns columns, and all-levels export | 6/6 Passing |
 | `src/workers/data.worker.ts` | Web Worker hosting dataset, `analyze`, `analyzeItems`, and request cancellation | Verified |
 | `src/workers/workerClient.ts` | Promise RPC wrapper for `data.worker.ts` with abort/cancellation tracking | Verified |
 | `src/store/useDashboardStore.ts` | Zustand store (`setQuarterFilter`, `setMonthFilter`, `driverLevel`, `showReturns`, `heatmapMode`, `customerStatusFilter`, `excludedDistributors`, filters, URL hash sync) | Updated & Verified |
@@ -150,7 +152,7 @@
 | `src/components/CheckboxMultiSelect.tsx` | Shared Excel-style searchable checkbox dropdown with tri-state `Select all`, per-row `Only`, draft-empty handling, and smart `Except`/`N of M` summary | New & Verified |
 | `src/components/Filters.tsx` | Guide Report banner (`Line → Brand → Product` multi-select + Excel-style `Distributor` checkbox filter with smart `Excluding:` / `Distributor:` chips) | Updated & Verified |
 | `src/components/DrillChips.tsx` | Active cross-filter chip bar (`SubType`, `Chain`, `Distributor`, `Territory`, `Brick`, `Customer`, `Item`) | Verified |
-| `src/components/KpiCards.tsx` | 3 KPI summary cards with live monthly CY-vs-PY mini sparklines | Verified |
+| `src/components/KpiCards.tsx` | 5 auto-fit horizontal KPI cards (`grid-cols-5`) with `KpiInfoTooltip` popovers, companion metric, portfolio share, interactive sparkline + pace, Top Driver/Detractor, Active Customers, and metric-synced Returns Rate | Updated & Verified |
 | `src/components/KpiInfoTooltip.tsx` | Accessible hover/focus formula & definition popover shared across KPI cards and table headers | New & Verified |
 | `src/components/GrowthDrivers.tsx` | Narrative headline banner, concentration/returns chips, horizontal bridge waterfall, Top-5 contributors/detractors | New & Verified |
 | `src/components/MonthChart.tsx` | Upgraded `ComposedChart`: PY/CY bars with outside-end labels + YoY % line on secondary axis, Chart/Table toggle | Verified |
@@ -282,14 +284,31 @@
   - Tightened header padding (`py-1.5`), flex gaps (`gap-2` / `gap-2.5`), logo sizing (`-my-1 h-10 sm:h-11`), and Period Selector vertical padding (`py-0.5`) so the nested `Quarters` and `Months` `CheckboxMultiSelect` pills sit flush with surrounding controls.
 - **Files Touched**: `src/components/TopBar.tsx`, `README.md`, `worklog.md`.
 
+### 1.26 5-Card Horizontal KPI Strip & Metric-Synced Returns Rate (2026-11-23)
+- **Pure KPI & Metric-Aware Returns Helpers (`src/lib/kpi.ts`, `src/lib/metrics.ts`)**:
+  - Added `returnsRateForMetric` and `isRowReturnsFlagged` in `src/lib/metrics.ts` so Returns % computes cleanly on either `Units` or `Value (EGP)` while preserving the `10,000 EGP` gross materiality floor and existing `returnsRatePct` / `isReturnsFlagged` exports.
+  - Created `src/lib/kpi.ts` exporting `computePortfolioShare` (using `linesTotal` when `Line` / `Brand` / `Product` filters are active), `computeLatestMonthPace` (`Accelerating` / `Slowing` / `On pace` with a `±2pp` deadband aligned to 0-decimal rounding), `computeMonthlyAvgDelta`, and `computeReturnsSummary` (`> 1.25×` PY and `≥ 1%` elevated alert).
+- **5-Card Single-Row KPI Strip (`src/components/KpiCards.tsx`)**:
+  - Expanded the top KPI strip to 5 side-by-side cards in a single horizontal row (`grid-cols-5`, `min-w-0`, responsive auto-fit typography, and `KpiInfoTooltip` `(i)` formula popovers on all 5 cards without `overflow-hidden` clipping):
+    1. **Current Period**: CY + Prior totals, conditional **Portfolio Share** pill (when Product-filtered), and **companion metric** (`Units` ↔ `Value` + YoY %).
+    2. **YoY Growth %**: Headline YoY %, status pill, **latest-month pace**, and an **interactive `MonthlySparkline`** with accessible per-month hover/focus CY-vs-PY readouts.
+    3. **YoY Growth (Δ)**: Signed delta, **Monthly Avg Δ** pill (for 2+ active months, replacing the `tx rows` pill), **Top Driver / Top Detractor** preview synced to `driverLevel`, and a **`Drivers →`** expand-and-scroll button.
+    4. **Active Customers**: CY active accounts + YoY %, **Avg / Active** (+ YoY %), customer movement (`PY · +new · −lost`), and a **`Dynamics →`** expand-and-scroll button.
+    5. **Returns Rate**: Metric-synced CY Returns %, `Elevated` alert badge (`> 1.25×` PY and `≥ 1%`), PY rate + pp shift, `Ret` vs. `Gross` summary, and an inline **`Show in tables`** toggle wired to `showReturns`.
+- **Metric-Synced Returns % Across Dashboard & Excel Exports (`src/components/GrowthDrivers.tsx`, `src/components/LevelTable.tsx`, `src/lib/exportExcel.ts`)**:
+  - Updated `GrowthDrivers.tsx`, `LevelTable.tsx` (sorting, row display, flagging, portfolio header rate, and footer subtotal), and `exportExcel.ts` (`exportLevelTableToExcel` and `exportAllLevelsToExcel`) to calculate `Returns %` on the active metric (`Units` vs `Value`).
+- **Tests (`src/lib/kpi.test.ts`, `src/lib/exportExcel.test.ts`)**:
+  - Added 9 unit tests in `src/lib/kpi.test.ts` and 1 metric-aware `Units` returns export test in `src/lib/exportExcel.test.ts`.
+- **Files Touched**: `src/lib/metrics.ts`, `src/lib/kpi.ts`, `src/lib/kpi.test.ts`, `src/components/KpiCards.tsx`, `src/components/GrowthDrivers.tsx`, `src/components/LevelTable.tsx`, `src/lib/exportExcel.ts`, `src/lib/exportExcel.test.ts`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
-- **Automated Tests (`npm test`)**: Passed (`47/47` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/acceptance.test.ts` (30 tests), `src/lib/exportExcel.test.ts` (5 tests), and `scripts/convert.test.ts` (4 tests)).
-- **Production Build (`npm run build`)**: Passed cleanly in `5.58s` with zero new runtime dependencies. `public/data/sales.json.gz` remains `5.64 MiB` (`5,908,753 bytes`). Lazy-loaded chunk sizes:
-  - `GrowthDrivers-*.js`: `22.36 kB` (`6.73 kB` gzip)
-  - `CustomerDynamics-*.js`: `26.52 kB` (`6.75 kB` gzip)
+- **Automated Tests (`npm test`)**: Passed (`57/57` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/kpi.test.ts` (9 tests), `src/lib/exportExcel.test.ts` (6 tests), `scripts/convert.test.ts` (4 tests), and `src/lib/acceptance.test.ts` (30 tests)).
+- **Production Build (`npm run build`)**: Passed cleanly in `5.97s` with zero new runtime dependencies. `public/data/sales.json.gz` remains `5.64 MiB` (`5,908,753 bytes`). Lazy-loaded chunk sizes:
+  - `GrowthDrivers-*.js`: `18.12 kB` (`5.15 kB` gzip)
+  - `CustomerDynamics-*.js`: `24.44 kB` (`6.28 kB` gzip)
   - `MonthChart-*.js`: `43.25 kB` (`10.89 kB` gzip)
   - `data.worker-*.js`: `43.29 kB`
