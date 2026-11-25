@@ -10,6 +10,7 @@ The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG 
    - Reads each `.xlsx` central directory via random access, inflates `xl/sharedStrings.xml` and the first worksheet incrementally with `fflate`, and scans rows chunk-by-chunk without loading the full XML into memory.
    - Filters columns to the 15 `REQUIRED_COLUMNS` (dropping the 14 unused columns), prints raw per-year/type validation totals, then runs `optimizeDataset` to exclude unsupported transaction types (`Bonus` / `Return Bonus`), round `Quantity` and `Value` to 4 decimal places (`round4`), sort rows Item-first for gzip locality, and compact unused dictionary entries while preserving `dict[0] === ''`.
    - Dictionary-encodes string columns (`dict` + `Int32Array` codes) and stores numeric columns (`Date`, `Quantity`, `Value`) as `Float64Array`, writing `public/data/sales.json.gz` (**5.64 MiB / 5.91 MB**, git-ignored).
+   - Automatically runs a post-conversion totals reconciliation (`scripts/totals-check.ts`) verifying **Source `.xlsx` → `sales.json.gz` → dashboard engine KPI total → every level's total** (across `SubType`, `SubType` children, `Chains`, `Distributor + excluded`, `Territory`, `Brick`, `Customer`, `Line`, `Item`, and `Month` under both Full-year LFL-off and Default LFL-on scenarios, with tolerances `rows * 5e-5 + 0.005` for 4-dp JSON rounding and `max(0.005, |expected| * 1e-9)` for engine/level sums), exiting non-zero on any `FAIL`.
 2. **In-Browser Web Worker (`src/workers/data.worker.ts`)**:
    - Automatically fetches `./data/sales.json.gz` on startup, decompresses via `DecompressionStream` (with `fflate` fallback), and builds typed-array indexes in memory.
    - **Single-Pass Multi-Level Aggregation (`src/lib/aggregate.ts`)**: computes net and gross totals, monthly trends, Territory × Month matrix, 4 dashboard table levels (`SubType`, `Chains`, `Territory`, `Customer`), Customer Dynamics cohorts/retention, and Contribution-to-Growth & Price/Volume/Mix decomposition simultaneously in a single typed-array pass across the 901k active rows.
@@ -160,9 +161,10 @@ Any row under an expandable `SubType` whose `Chain` is empty/null is grouped int
 
 ```bash
 npm install          # Install dependencies
-npm run convert      # Stream-convert Py 2025 + Cy 2026 .xlsx workbooks -> public/data/sales.json.gz
+npm run convert      # Stream-convert Py 2025 + Cy 2026 .xlsx workbooks -> public/data/sales.json.gz (includes totals check)
+npm run check-totals # Re-parse source workbooks and reconcile Source -> JSON -> dashboard level totals
 npm run dev          # Start Vite dev server
-npm run test         # Run Vitest unit, acceptance & export test suite (57 tests across 5 files)
+npm run test         # Run Vitest unit, acceptance & export test suite (60 tests across 6 files)
 npm run typecheck    # Run TypeScript compiler check (tsc --noEmit)
 npm run build        # Typecheck and build production bundle to dist/
 ```

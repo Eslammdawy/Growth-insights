@@ -8,7 +8,7 @@
  */
 import { createWriteStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
-import { dirname, resolve, basename } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { createGzip, constants as zc } from 'node:zlib';
 import { once } from 'node:events';
 import {
@@ -18,21 +18,15 @@ import {
   numCol,
   strCol,
   Dataset,
-  ColumnarBuilder,
-  canonicalHeader,
   validateDataset,
   DataError,
 } from '../src/lib/columnar';
 import { normTx } from '../src/lib/aggregate';
-import { readZipDirectory, findFirstSheet, streamZipText, parseSharedStrings, SheetScanner } from '../src/lib/parse';
 import { REQUIRED_COLUMNS } from '../src/lib/config';
-import { fileSource } from './node-source';
+import { checkTotals, loadJsonDataset, printReport, totalsByYearAndType } from './totals-check';
+import { DEFAULT_INPUTS, DEFAULT_OUTPUT, readWorkbooks } from './workbooks';
 
-const DEFAULT_INPUTS = [
-  '../HPG Sales_SalesPerDistributor Py 2025.xlsx',
-  '../HPG Sales_SalesPerDistributor Cy 2026.xlsx',
-];
-const DEFAULT_OUTPUT = 'public/data/sales.json.gz';
+export { totalsByYearAndType } from './totals-check';
 
 function args() {
   const a = process.argv.slice(2);
@@ -47,25 +41,6 @@ function args() {
   }
   const resolvedInputs = (inputs.length > 0 ? inputs : DEFAULT_INPUTS).map((f) => resolve(f));
   return { inputs: resolvedInputs, out: resolve(out) };
-}
-
-export function totalsByYearAndType(ds: Dataset) {
-  const date = numCol(ds, 'Date').values;
-  const q = numCol(ds, 'Quantity').values;
-  const v = numCol(ds, 'Value').values;
-  const tt = strCol(ds, 'TransactionType');
-  const out = new Map<string, { year: number; type: string; rows: number; qty: number; value: number }>();
-  for (let i = 0; i < ds.rowCount; i++) {
-    const year = Math.floor(date[i] / 100);
-    const type = tt.dict[tt.codes[i]];
-    const k = `${year}|${type}`;
-    let e = out.get(k);
-    if (!e) out.set(k, (e = { year, type, rows: 0, qty: 0, value: 0 }));
-    e.rows++;
-    e.qty += q[i] || 0;
-    e.value += v[i] || 0;
-  }
-  return [...out.values()].sort((a, b) => a.year - b.year || a.type.localeCompare(b.type));
 }
 
 /** Rounds numeric metrics to 4 decimals and normalizes -0 to 0 to trim JSON float tails. */
@@ -213,66 +188,7 @@ async function main() {
   console.log(`Target output: ${out}\n`);
 
   const t0 = Date.now();
-  const targetColumns = [...REQUIRED_COLUMNS];
-  const builder = new ColumnarBuilder(targetColumns);
-
-  for (let fIdx = 0; fIdx < inputs.length; fIdx++) {
-    const input = inputs[fIdx];
-    const name = basename(input);
-    console.log(`[${fIdx + 1}/${inputs.length}] Converting ${name}...`);
-    const tFile0 = Date.now();
-    const src = await fileSource(input);
-    const entries = await readZipDirectory(src);
-    const sheetPath = await findFirstSheet(src, entries);
-    const sheetEntry = entries.get(sheetPath)!;
-    const sstEntry = entries.get('xl/sharedStrings.xml');
-
-    let sst: string[] = [];
-    if (sstEntry) {
-      console.log(`  Parsing shared strings...`);
-      sst = await parseSharedStrings(streamZipText(src, sstEntry));
-      console.log(`  Loaded ${sst.length.toLocaleString('en-US')} shared strings`);
-    }
-
-    let colMap: number[] | null = null;
-    let fileRows = 0;
-    let lastReport = Date.now();
-
-    const scanner = new SheetScanner(sst, (cells) => {
-      if (!colMap) {
-        const fileHeaders = cells.map((c) => canonicalHeader(c ?? ''));
-        const missing = REQUIRED_COLUMNS.filter((req) => !fileHeaders.includes(req));
-        if (missing.length) {
-          throw new DataError('missing-columns', `File "${name}" is missing required column(s): ${missing.join(', ')}`);
-        }
-        colMap = targetColumns.map((target) => fileHeaders.indexOf(target));
-        return;
-      }
-
-      const row = new Array(targetColumns.length);
-      for (let j = 0; j < targetColumns.length; j++) {
-        const srcIdx = colMap[j];
-        row[j] = srcIdx >= 0 && srcIdx < cells.length ? cells[srcIdx] : undefined;
-      }
-      builder.addRow(row);
-      fileRows++;
-
-      const now = Date.now();
-      if (now - lastReport > 2000) {
-        lastReport = now;
-        process.stdout.write(`  Processed ${fileRows.toLocaleString('en-US')} rows...\r`);
-      }
-    });
-
-    for await (const chunk of streamZipText(src, sheetEntry)) {
-      scanner.push(chunk);
-    }
-    scanner.end();
-    await src.close();
-    console.log(`  Finished ${name}: ${fileRows.toLocaleString('en-US')} rows in ${((Date.now() - tFile0) / 1000).toFixed(1)}s`);
-  }
-
-  const ds = builder.finish();
+  const ds = await readWorkbooks(inputs);
   console.log(`\nParsed total ${ds.rowCount.toLocaleString('en-US')} rows × ${ds.columns.length} columns in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   validateDataset(ds);
 
@@ -324,6 +240,14 @@ async function main() {
   await once(file, 'finish');
   const { size } = await (await import('node:fs/promises')).stat(out);
   console.log(`\nWrote ${out} (${(size / 1024 / 1024).toFixed(2)} MB) in ${((Date.now() - t0) / 1000).toFixed(1)}s total`);
+
+  const decodedJson = await loadJsonDataset(out);
+  const report = checkTotals(ds, decodedJson);
+  printReport(report);
+  if (!report.ok) {
+    console.error('\nTotals check FAILED — investigate before using the new data.');
+    process.exitCode = 1;
+  }
 }
 
 const isMain = process.argv[1] && /convert\.(ts|js|mjs)$/.test(process.argv[1]);

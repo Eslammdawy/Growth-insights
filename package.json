@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "convert": "tsx scripts/convert.ts",
+    "check-totals": "tsx scripts/check-totals.ts",
     "make-fixture": "tsx scripts/make-fixture.ts"
   },
   "dependencies": {

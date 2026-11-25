@@ -26,3 +26,34 @@ update both files in the same turn:
 Follow the existing style and structure of each file; do not rewrite unrelated
 sections. Mention in the final response that both files were updated.
 
+## Totals check after every data refresh (`npm run convert`)
+
+Whenever the source `.xlsx` workbooks are updated or `public/data/sales.json.gz`
+is regenerated via `npm run convert` (whether run by the agent or reported by
+the user), you MUST verify the full totals reconciliation chain before
+reporting the refresh as done:
+
+1. **Run the check**:
+   - `npm run convert` runs `checkTotals` and prints the reconciliation report
+     automatically at the end (exiting non-zero on any `FAIL`).
+   - If the user already ran `npm run convert` or you need to re-verify without
+     re-converting, run `npm run check-totals`.
+
+2. **Include a reconciliation summary in the final response**:
+   - **Per-year totals**: Source `.xlsx` vs. `sales.json.gz` vs. dashboard
+     engine net `Value` and `Qty` (plus `Gross` sales).
+   - **Level reconciliation**: Every level's `Σ` (`SubType`, `SubType → Chain`
+     children, `Chains`, `Distributor + excluded`, `Territory`, `Brick`,
+     `Customer`, `Line`, `Item`, `Month`) vs. the dashboard KPI total for both
+     **Full year (LFL off)** and **Dashboard default (LFL on)** scenarios.
+   - **Expected structural gaps** (reported as `INFO`): `Bonus` / `Return Bonus`
+     dropped by the converter, no-`Line` items excluded by the engine, `Ezaby`
+     excluded from the `Distributor` table, and unassigned/independent rows
+     excluded from the `Chains` table.
+   - **Any `FAIL`**: Investigate and report the exact discrepancy. Never mark a
+     data refresh as complete while a `FAIL` remains unexplained.
+
+3. **Record in `worklog.md`**:
+   - Log the data refresh and its totals-check result under "Summary of Recent
+     Improvements".
+

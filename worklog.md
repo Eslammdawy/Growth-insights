@@ -1,8 +1,8 @@
 # Worklog & Application Status (`worklog.md`)
 
-**Last Updated**: 2026-11-23
+**Last Updated**: 2026-11-25
 **Application**: Sales Growth Analyzer
-**Status**: Healthy — All TypeScript compiler checks (`tsc --noEmit`), Vitest unit, acceptance, export & converter tests (`57/57`), and production Vite build (`npm run build`) pass with zero errors.
+**Status**: Healthy — All TypeScript compiler checks (`tsc --noEmit`), Vitest unit, acceptance, export, converter & totals-check tests (`60/60`), production Vite build (`npm run build`), and real-data totals reconciliation (`npm run check-totals`, `28/28` checks) pass with zero errors.
 
 ---
 
@@ -301,13 +301,26 @@
   - Added 9 unit tests in `src/lib/kpi.test.ts` and 1 metric-aware `Units` returns export test in `src/lib/exportExcel.test.ts`.
 - **Files Touched**: `src/lib/metrics.ts`, `src/lib/kpi.ts`, `src/lib/kpi.test.ts`, `src/components/KpiCards.tsx`, `src/components/GrowthDrivers.tsx`, `src/components/LevelTable.tsx`, `src/lib/exportExcel.ts`, `src/lib/exportExcel.test.ts`, `README.md`, `worklog.md`.
 
+### 1.27 Automatic Totals Reconciliation After Data Refresh (2026-11-25)
+- **Shared Workbook Reader & Totals Reconciliation Engine (`scripts/workbooks.ts`, `scripts/totals-check.ts`)**:
+  - Extracted `DEFAULT_INPUTS`, `DEFAULT_OUTPUT`, and streaming `readWorkbooks` from `scripts/convert.ts` into `scripts/workbooks.ts`, and moved `totalsByYearAndType` into `scripts/totals-check.ts` (re-exported from `scripts/convert.ts`).
+  - Implemented `loadJsonDataset`, `checkTotals`, and `printReport` in `scripts/totals-check.ts` verifying the full chain: **Source `.xlsx` → `sales.json.gz` → dashboard engine (`totals` & `grossTotals`) → every level's `Σ`** (`SubType`, `SubType → Chain` children, `Chains`, `Distributor + excluded`, `Territory`, `Brick`, `Customer`, `Line`, `Item`, `Month`) for both **Full year (LFL off)** and **Dashboard default (LFL on)** scenarios, with `INFO` lines reporting expected structural gaps (`Bonus` / `Return Bonus`, no-`Line` engine-excluded rows, `Ezaby` excluded from `Distributor`, and unassigned/independent `Chain` rows).
+- **CLI & Post-Convert Enforcement (`scripts/convert.ts`, `scripts/check-totals.ts`, `package.json`, `AGENTS.md`)**:
+  - Wired `checkTotals` + `printReport` to run automatically at the end of `npm run convert` (setting `process.exitCode = 1` on any `FAIL`) and added standalone `npm run check-totals` (`scripts/check-totals.ts`).
+  - Added the permanent **"Totals check after every data refresh (`npm run convert`)"** rule to `AGENTS.md` requiring full reconciliation verification and summary reporting after every workbook or JSON refresh.
+- **Tests & Real-Data Verification (`scripts/totals-check.test.ts`, `public/data/sales.json.gz`)**:
+  - Added 3 Vitest tests in `scripts/totals-check.test.ts` covering fixture reconciliation (`Chain` & `Ezaby`), engine-excluded no-`Line` row accounting, and tampered-JSON detection.
+  - Verified `npm run check-totals` against the live workbooks (`924,963` raw rows → `901,697` active rows): **`RESULT: PASS (28 checks)`** with `0.00` discrepancy across all engine and level totals.
+- **Files Touched**: `scripts/workbooks.ts`, `scripts/totals-check.ts`, `scripts/check-totals.ts`, `scripts/totals-check.test.ts`, `scripts/convert.ts`, `package.json`, `AGENTS.md`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
-- **Automated Tests (`npm test`)**: Passed (`57/57` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/kpi.test.ts` (9 tests), `src/lib/exportExcel.test.ts` (6 tests), `scripts/convert.test.ts` (4 tests), and `src/lib/acceptance.test.ts` (30 tests)).
-- **Production Build (`npm run build`)**: Passed cleanly in `5.97s` with zero new runtime dependencies. `public/data/sales.json.gz` remains `5.64 MiB` (`5,908,753 bytes`). Lazy-loaded chunk sizes:
+- **Automated Tests (`npm test`)**: Passed (`60/60` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/kpi.test.ts` (9 tests), `src/lib/exportExcel.test.ts` (6 tests), `scripts/convert.test.ts` (4 tests), `scripts/totals-check.test.ts` (3 tests), and `src/lib/acceptance.test.ts` (30 tests)).
+- **Production Build (`npm run build`)**: Passed cleanly in `6.31s` with zero new runtime dependencies. `public/data/sales.json.gz` remains `5.64 MiB` (`5,908,753 bytes`).
+- **Live Totals Check (`npm run check-totals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off and LFL-on scenarios). Lazy-loaded chunk sizes:
   - `GrowthDrivers-*.js`: `18.12 kB` (`5.15 kB` gzip)
   - `CustomerDynamics-*.js`: `24.44 kB` (`6.28 kB` gzip)
   - `MonthChart-*.js`: `43.25 kB` (`10.89 kB` gzip)
