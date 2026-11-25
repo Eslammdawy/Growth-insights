@@ -70,6 +70,7 @@ The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG 
 ## Filtering & Cross-Filtering
 
 - **TopBar Multi-Select Period Controls (`src/components/TopBar.tsx`, `src/lib/periods.ts`)**:
+  - Displays the **Sales Growth Overview** header title and live period comparison banner in brown (`#6B3A1E` / `#7C4A28` in light mode; `#D6A77A` / `#C69568` in dark mode).
   - Alongside the **CY / PY** year selectors (with like-for-like comparison always enabled by default and a compact header without the dataset source badge), **Quarters** (`All Qs`) and **Months** (`All months`) use shared Excel-style searchable checkbox dropdowns (`src/components/CheckboxMultiSelect.tsx`).
   - Options are restricted strictly to Quarters and Months present in `CY ∪ PY`, cascading **Quarters → Months** while preserving and pruning existing Month include/exclude intent (`pruneCheckboxFilter`). Each period dropdown includes its own inline reset (`×`) and remains independent of Guide Report's **Reset filters**.
 - **Guide Report Filters Bar (`src/components/Filters.tsx`)**:
@@ -88,7 +89,7 @@ Every visual on the dashboard includes: (1) an `sr-only` text summary alternativ
 2. **Upgraded Monthly PY vs CY & YoY % (`src/components/MonthChart.tsx`)**:
    - Recharts `ComposedChart` pairing `PY` and `CY` bars (with compact outside-end labels) on the primary left Y-axis with a `YoY Growth %` line overlay on a secondary right Y-axis.
 3. **Top-10 Growth Leaders / Decliners (`src/components/GrowthChart.tsx`)**:
-   - Horizontal bar chart of top entities by `YoY Δ` or `YoY %` across any selectable level (`SubType`, `Chains`, `Territory`, `Brick`, `Customer`), with outside-end `YoY %` labels colored by the shared Okabe-Ito palette (`src/lib/palette.ts`).
+   - Horizontal bar chart of top entities by `YoY Δ`, `YoY %`, or `CY Share` across any selectable level (`SubType`, `Chains`, `Territory`, `Brick`, `Customer`), with outside-end `YoY %` labels plus a bracketed 1-decimal **CY Share** of the filtered total (metric-synced: Units or Value), colored by the shared Okabe-Ito palette (`src/lib/palette.ts`). In `CY Share` mode, rows rank by CY share descending while bars plot `YoY %` (including `New` and flat `0%` entries). Both the tooltip and the Table view also include **CY Share**.
 4. **Bubble Scatter (`src/components/BubbleScatterChart.tsx`)**:
    - Plots `x = PY`, `y = YoY %`, `size = CY`, and `color = status` (`Growing`, `Declining`, `New`, `Lost`, `Flat`) across `SubType`, `Chains`, `Territory`, `Brick`, or `Customer`. Clicking any bubble adds a cross-filter drill chip.
 5. **CY Value Treemap Colored by Growth (`src/components/CyTreemap.tsx`)**:

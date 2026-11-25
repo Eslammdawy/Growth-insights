@@ -313,6 +313,50 @@
   - Verified `npm run check-totals` against the live workbooks (`924,963` raw rows → `901,697` active rows): **`RESULT: PASS (28 checks)`** with `0.00` discrepancy across all engine and level totals.
 - **Files Touched**: `scripts/workbooks.ts`, `scripts/totals-check.ts`, `scripts/check-totals.ts`, `scripts/totals-check.test.ts`, `scripts/convert.ts`, `package.json`, `AGENTS.md`, `README.md`, `worklog.md`.
 
+### 1.28 Growth Chart CY Share Labels (2026-11-25)
+- **1-Decimal Percentage Formatter (`src/lib/format.ts`, `src/lib/acceptance.test.ts`)**:
+  - Added `fmtPct1` (using `Intl.NumberFormat` with 1 fixed decimal and `−` minus sign handling, returning `–` for null/non-finite values) so small entity shares remain legible instead of rounding to `0%`.
+  - Added `fmtPct1` unit assertions in `src/lib/acceptance.test.ts`.
+- **Bracketed CY Share in Top-10 Growth Chart (`src/components/GrowthChart.tsx`)**:
+  - Computed each row's metric-synced CY share of the filtered total (`shareOfTotal(cyQ/cyV, result.totals.cyQ/cyV)`) across both `YoY Δ` and `YoY %` modes.
+  - Appended a muted bracketed share `({shareText})` via `<tspan>` next to the existing outside-end `YoY %` bar label, widened `BarChart` right margin (`100`) and `XAxis` domain padding (`1.35×`) to prevent clipping, added `CY Share` to the tooltip and `sr-only` summary, and added a `CY Share` column to the Table view.
+- **Verification & Docs**:
+  - `npx tsc --noEmit`, `npx vitest run` (`60/60`), and `npm run build` (`5.57s`) all passed cleanly.
+- **Files Touched**: `src/lib/format.ts`, `src/components/GrowthChart.tsx`, `src/lib/acceptance.test.ts`, `README.md`, `worklog.md`.
+
+### 1.29 Growth Chart "CY Share" Ranking Mode (2026-11-25)
+- **Store Mode Union (`src/store/useDashboardStore.ts`)**:
+  - Widened `chartMode` and `setChartMode` from `'delta' | 'growth'` to `'delta' | 'growth' | 'share'` (keeping `'delta'` as default).
+- **"CY Share" Ranking Mode (`src/components/GrowthChart.tsx`)**:
+  - Added a third **`CY Share`** button to the chart mode toggle (`YoY Δ | YoY % | CY Share`) via `CHART_MODE_OPTIONS` and `MODE_META`.
+  - In `share` mode, keeps entries with positive CY share (`share !== null && share > 0`), ranks descending by metric-synced CY share, plots `YoY Growth %` bars, and includes `New` (4px blue marker via `minPointSize`) and flat `0%` entries with their outside-end labels (`New (8.4%)`, `0% (5.2%)`) and safe X-axis `[0, 1]` domain fallback when no non-zero bars exist.
+- **Verification & Docs**:
+  - `npx tsc --noEmit`, `npx vitest run` (`60/60`), and `npm run build` (`5.82s`) all passed cleanly.
+- **Files Touched**: `src/store/useDashboardStore.ts`, `src/components/GrowthChart.tsx`, `README.md`, `worklog.md`.
+
+### 1.30 Growth Chart Compact Single-Row Header (2026-11-25)
+- **Single-Row Header Layout (`src/components/GrowthChart.tsx`)**:
+  - Removed the visible subtitle line and moved `modeMeta.subtitle(chartLevel)` to a `title` tooltip on the `<h2>`.
+  - Placed the `<h2>` (`truncate whitespace-nowrap` inside a `flex min-w-0` group), level `<select>` (`shrink-0`), `YoY Δ | YoY % | CY Share` toggle, and `Chart / Table` button on one non-wrapping row so the controls have full horizontal room.
+- **Documentation**:
+  - README: no changes needed (does not describe the chart subtitle).
+- **Files Touched**: `src/components/GrowthChart.tsx`, `worklog.md`.
+
+### 1.31 Growth Chart Opposite-Side Labels for Declining Bars (2026-11-25)
+- **Opposite-Side Negative Label Placement (`src/components/GrowthChart.tsx`)**:
+  - Updated `LabelList` custom `content` positioning so negative bars (`numW < 0`) place their data label at `numX + 6` with `textAnchor="start"` (just to the right of the `0` reference line, extending rightward into empty space) instead of to the left of the bar where it overlapped Y-axis item names.
+  - Reduced the negative X-axis domain padding from `dataMin * 1.35` to `dataMin * 1.08` since negative labels no longer sit on the left side of bars.
+- **Verification & Docs**:
+  - `npx tsc --noEmit`, `npx vitest run` (`60/60`), and `npm run build` (`5.53s`) all passed cleanly.
+  - README: no changes needed.
+- **Files Touched**: `src/components/GrowthChart.tsx`, `worklog.md`.
+
+### 1.32 Header Title Rename & Brown Styling (2026-11-25)
+- **TopBar Header Title & Period Banner (`src/components/TopBar.tsx`, `index.html`)**:
+  - Renamed the header title from `Sales Growth Analyzer` to `Sales Growth Overview` (and updated `<title>` in `index.html` to match).
+  - Replaced the indigo/violet/cyan gradient title styling and indigo/cyan period banner styling with brown colors (`text-[#6B3A1E] dark:text-[#D6A77A]` on the title and `text-[#7C4A28] dark:text-[#C69568]` on the live period comparison banner).
+- **Files Touched**: `src/components/TopBar.tsx`, `index.html`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas

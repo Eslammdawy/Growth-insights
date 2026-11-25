@@ -115,7 +115,7 @@ export interface DashboardState {
   drill: DrillChip[];
 
   // Chart & UI state
-  chartMode: 'delta' | 'growth';
+  chartMode: 'delta' | 'growth' | 'share';
   chartLevel: Level;
   driverLevel: InsightLevel;
   showReturns: boolean;
@@ -146,7 +146,7 @@ export interface DashboardState {
   removeDrillChip: (index: number) => void;
   clearDrillChips: () => void;
   resetFilters: () => void;
-  setChartMode: (m: 'delta' | 'growth') => void;
+  setChartMode: (m: 'delta' | 'growth' | 'share') => void;
   setChartLevel: (l: Level) => void;
   setDriverLevel: (l: InsightLevel) => void;
   setShowReturns: (show: boolean) => void;

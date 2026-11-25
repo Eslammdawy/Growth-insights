@@ -14,10 +14,34 @@ import {
 } from 'recharts';
 import { useShallow } from 'zustand/react/shallow';
 import { CHART_LEVELS, LEVEL_LABEL, Level } from '../lib/aggregate';
-import { fmtCompact, fmtGrowth, fmtMetric, fmtPct, fmtSigned } from '../lib/format';
-import { METRIC_LABEL, deriveRow } from '../lib/metrics';
+import { fmtCompact, fmtGrowth, fmtMetric, fmtPct, fmtPct1, fmtSigned } from '../lib/format';
+import { METRIC_LABEL, Metric, deriveRow, shareOfTotal } from '../lib/metrics';
 import { SHARED_PALETTE } from '../lib/palette';
 import { useDashboardStore } from '../store/useDashboardStore';
+
+const CHART_MODE_OPTIONS = [
+  { id: 'delta', label: 'YoY Δ' },
+  { id: 'growth', label: 'YoY %' },
+  { id: 'share', label: 'CY Share' },
+] as const;
+
+const MODE_META = {
+  delta: {
+    titleSuffix: (m: Metric) => `${METRIC_LABEL[m]} YoY Δ`,
+    subtitle: (lvl: Level) => `${LEVEL_LABEL[lvl]} level ranked by YoY Δ`,
+    srBasis: 'YoY growth',
+  },
+  growth: {
+    titleSuffix: (m: Metric) => `${METRIC_LABEL[m]} YoY Growth %`,
+    subtitle: (lvl: Level) => `${LEVEL_LABEL[lvl]} level ranked by YoY Growth %`,
+    srBasis: 'YoY growth',
+  },
+  share: {
+    titleSuffix: (m: Metric) => `${METRIC_LABEL[m]} CY Share`,
+    subtitle: (lvl: Level) => `${LEVEL_LABEL[lvl]} level ranked by CY Share · bars show YoY Growth %`,
+    srBasis: 'CY share',
+  },
+} as const;
 
 export const GrowthChart: React.FC = () => {
   const [, startTransition] = useTransition();
@@ -51,6 +75,7 @@ export const GrowthChart: React.FC = () => {
 
   const chartData = useMemo(() => {
     if (!result || rows.length === 0) return [];
+    const totalCy = metric === 'units' ? result.totals.cyQ : result.totals.cyV;
     const enriched = rows
       .map((r) => {
         const d = deriveRow(r.sums, metric);
@@ -62,6 +87,7 @@ export const GrowthChart: React.FC = () => {
               : d.growth.kind === 'lost'
                 ? -100
                 : 0;
+        const share = shareOfTotal(metric === 'units' ? r.sums.cyQ : r.sums.cyV, totalCy);
         return {
           name: r.label.length > 22 ? r.label.slice(0, 21) + '…' : r.label,
           fullName: r.label,
@@ -71,12 +97,22 @@ export const GrowthChart: React.FC = () => {
           delta: d.delta,
           growth: d.growth,
           growthText: fmtGrowth(d.growth),
+          share,
+          shareText: fmtPct1(share),
         };
-      })
-      .filter((x) => Number.isFinite(x.val) && x.val !== 0);
+      });
 
-    enriched.sort((a, b) => b.val - a.val);
-    return enriched.slice(0, 10);
+    const filtered =
+      chartMode === 'share'
+        ? enriched.filter((x) => x.share !== null && x.share > 0)
+        : enriched.filter((x) => Number.isFinite(x.val) && x.val !== 0);
+
+    if (chartMode === 'share') {
+      filtered.sort((a, b) => (b.share ?? 0) - (a.share ?? 0));
+    } else {
+      filtered.sort((a, b) => b.val - a.val);
+    }
+    return filtered.slice(0, 10);
   }, [rows, result, metric, chartMode]);
 
   if (!result || chartData.length === 0) {
@@ -106,10 +142,15 @@ export const GrowthChart: React.FC = () => {
   const isDark = theme === 'dark';
   const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.25)';
   const axisColor = isDark ? '#cbd5e1' : '#334155';
+  const modeMeta = MODE_META[chartMode];
+  const hasNeg = chartData.some((d) => d.val < 0);
 
   const textSummary = chartData
     .slice(0, 5)
-    .map((d) => `${d.fullName}: ${fmtSigned(d.delta, metric)} (${fmtGrowth(d.growth)})`)
+    .map(
+      (d) =>
+        `${d.fullName}: ${fmtSigned(d.delta, metric)} (${fmtGrowth(d.growth)}${d.share !== null ? `, ${d.shareText} CY share` : ''})`
+    )
     .join('; ');
 
   return (
@@ -117,26 +158,23 @@ export const GrowthChart: React.FC = () => {
       <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-500 to-rose-500" />
 
       <p className="sr-only">
-        Top {chartData.length} {LEVEL_LABEL[chartLevel]}s by {METRIC_LABEL[metric]} YoY growth: {textSummary}.
+        Top {chartData.length} {LEVEL_LABEL[chartLevel]}s by {METRIC_LABEL[metric]} {modeMeta.srBasis}: {textSummary}.
       </p>
 
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div>
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-indigo-950 dark:text-indigo-200">
-              Top {chartData.length} by{' '}
-              {chartMode === 'delta' ? `${METRIC_LABEL[metric]} YoY Δ` : `${METRIC_LABEL[metric]} YoY Growth %`}
-            </h2>
-            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              {LEVEL_LABEL[chartLevel]} level ranked by {chartMode === 'delta' ? 'YoY Δ' : 'YoY Growth %'}
-            </p>
-          </div>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2
+            title={modeMeta.subtitle(chartLevel)}
+            className="truncate whitespace-nowrap text-xs font-extrabold uppercase tracking-wider text-indigo-950 dark:text-indigo-200"
+          >
+            Top {chartData.length} by {modeMeta.titleSuffix(metric)}
+          </h2>
 
           <select
             value={chartLevel}
             onChange={(e) => setChartLevel(e.target.value as Level)}
             aria-label="Chart level selection"
-            className="rounded-lg border border-indigo-200/80 bg-white/85 px-2.5 py-0.5 text-xs font-bold text-indigo-900 focus:outline-none dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-indigo-200"
+            className="shrink-0 rounded-lg border border-indigo-200/80 bg-white/85 px-2.5 py-0.5 text-xs font-bold text-indigo-900 focus:outline-none dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-indigo-200"
           >
             {CHART_LEVELS.map((lvl) => (
               <option key={lvl} value={lvl} className="bg-white dark:bg-slate-900">
@@ -146,36 +184,27 @@ export const GrowthChart: React.FC = () => {
           </select>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <div
             role="group"
             aria-label="Chart mode"
             className="inline-flex rounded-xl border border-indigo-200/70 bg-indigo-50/80 p-0.5 text-xs dark:border-slate-700/80 dark:bg-slate-800/90"
           >
-            <button
-              type="button"
-              onClick={() => setChartMode('delta')}
-              aria-pressed={chartMode === 'delta'}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
-                chartMode === 'delta'
-                  ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              YoY Δ
-            </button>
-            <button
-              type="button"
-              onClick={() => setChartMode('growth')}
-              aria-pressed={chartMode === 'growth'}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
-                chartMode === 'growth'
-                  ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              YoY %
-            </button>
+            {CHART_MODE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setChartMode(opt.id)}
+                aria-pressed={chartMode === opt.id}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
+                  chartMode === opt.id
+                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
 
           <button
@@ -207,6 +236,7 @@ export const GrowthChart: React.FC = () => {
                 <th className="border-b border-indigo-200/70 px-3 py-2 text-right dark:border-slate-800">CY</th>
                 <th className="border-b border-indigo-200/70 px-3 py-2 text-right dark:border-slate-800">YoY Δ</th>
                 <th className="border-b border-indigo-200/70 px-3 py-2 text-right dark:border-slate-800">YoY %</th>
+                <th className="border-b border-indigo-200/70 px-3 py-2 text-right dark:border-slate-800">CY Share</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-indigo-100/60 dark:divide-slate-800/70">
@@ -235,6 +265,9 @@ export const GrowthChart: React.FC = () => {
                   >
                     {fmtGrowth(d.growth)}
                   </td>
+                  <td className="px-3 py-1.5 text-right text-slate-600 dark:text-slate-300">
+                    {d.shareText}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -246,7 +279,7 @@ export const GrowthChart: React.FC = () => {
             <BarChart
               data={chartData}
               layout="vertical"
-              margin={{ top: 2, right: 54, left: 8, bottom: 0 }}
+              margin={{ top: 2, right: 100, left: 8, bottom: 0 }}
             >
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} horizontal={false} />
               <XAxis
@@ -256,8 +289,8 @@ export const GrowthChart: React.FC = () => {
                 axisLine={{ stroke: gridColor }}
                 tickLine={false}
                 domain={[
-                  (dataMin: number) => (dataMin < 0 ? dataMin * 1.15 : 0),
-                  (dataMax: number) => (dataMax > 0 ? dataMax * 1.15 : 0),
+                  (dataMin: number) => (dataMin < 0 ? dataMin * 1.08 : 0),
+                  (dataMax: number) => (dataMax > 0 ? dataMax * 1.35 : hasNeg ? 0 : 1),
                 ]}
               />
               <YAxis
@@ -280,12 +313,17 @@ export const GrowthChart: React.FC = () => {
                   const p = item.payload;
                   if (!p) return ['', ''];
                   return [
-                    `${fmtSigned(p.delta, metric)} (${fmtGrowth(p.growth)}) · CY: ${fmtMetric(p.cy, metric)}`,
+                    `${fmtSigned(p.delta, metric)} (${fmtGrowth(p.growth)}) · CY: ${fmtMetric(p.cy, metric)} · CY Share: ${p.shareText}`,
                     p.fullName,
                   ];
                 }}
               />
-              <Bar dataKey="val" radius={[0, 6, 6, 0]} maxBarSize={16}>
+              <Bar
+                dataKey="val"
+                radius={[0, 6, 6, 0]}
+                maxBarSize={16}
+                minPointSize={(_value, index) => (chartData[index]?.growth.kind === 'new' ? 4 : 0)}
+              >
                 {chartData.map((entry, idx) => (
                   <Cell
                     key={idx}
@@ -315,9 +353,8 @@ export const GrowthChart: React.FC = () => {
                     const numY = Number(y);
                     const numW = Number(width);
                     const numH = Number(height);
-                    const isPos = numW >= 0;
-                    const posX = isPos ? numX + numW + 6 : numX + numW - 6;
-                    const anchor = isPos ? 'start' : 'end';
+                    // Place negative-bar labels to the right of the 0 reference line so they don't overlap Y-axis labels.
+                    const posX = (numW >= 0 ? numX + numW : numX) + 6;
                     const isGrowthPositive =
                       entry.growth.kind === 'pct'
                         ? entry.growth.value >= 0
@@ -334,7 +371,7 @@ export const GrowthChart: React.FC = () => {
                       <text
                         x={posX}
                         y={numY + numH / 2}
-                        textAnchor={anchor}
+                        textAnchor="start"
                         dominantBaseline="central"
                         fill={fill}
                         fontSize={10}
@@ -342,6 +379,11 @@ export const GrowthChart: React.FC = () => {
                         className="tabular-nums select-none"
                       >
                         {entry.growthText}
+                        {entry.share !== null && (
+                          <tspan fill={isDark ? '#94a3b8' : '#64748b'} fontWeight={600}>
+                            {` (${entry.shareText})`}
+                          </tspan>
+                        )}
                       </text>
                     );
                   }}

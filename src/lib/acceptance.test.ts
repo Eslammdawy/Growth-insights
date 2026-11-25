@@ -39,7 +39,7 @@ import {
   priceVolumeRow,
   returnsRatePct,
 } from './metrics';
-import { fmtGrowth, fmtPct, fmtPp, fmtPrice, fmtSignedPrice } from './format';
+import { fmtGrowth, fmtPct, fmtPct1, fmtPp, fmtPrice, fmtSignedPrice } from './format';
 import { DRIVER_LEVELS, buildHeadline, buildWaterfall, growthConcentration } from './insights';
 import {
   applyMonthFilterToPeriod,
@@ -233,6 +233,12 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
     expect(fmtGrowth({ kind: 'pct', value: 0.004 })).toBe('0%');
     expect(fmtPct(0.024)).toBe('2%');
     expect(fmtPct(-0.156, true)).toBe('−16%');
+    expect(fmtPct1(0.0843)).toBe('8.4%');
+    expect(fmtPct1(0.08)).toBe('8.0%');
+    expect(fmtPct1(0.004)).toBe('0.4%');
+    expect(fmtPct1(-0.0234)).toBe('−2.3%');
+    expect(fmtPct1(-0.0001)).toBe('0.0%');
+    expect(fmtPct1(null)).toBe('–');
     expect(fmtPp(4.2)).toBe('+4%');
     expect(fmtPp(-1.8)).toBe('−2%');
     expect(fmtPp(-0.3)).toBe('0%');

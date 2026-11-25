@@ -103,15 +103,15 @@ export const TopBar: React.FC = () => {
           />
           <div>
             <div className="flex items-center gap-2">
-              <span className="bg-gradient-to-r from-indigo-700 via-violet-600 to-cyan-600 bg-clip-text text-base font-extrabold tracking-tight text-transparent dark:from-indigo-300 dark:via-violet-300 dark:to-cyan-300">
-                Sales Growth Analyzer
+              <span className="text-base font-extrabold tracking-tight text-[#6B3A1E] dark:text-[#D6A77A]">
+                Sales Growth Overview
               </span>
             </div>
             {/* Live Period Banner */}
             {result && (
               <div
                 aria-live="polite"
-                className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-cyan-300"
+                className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-[#7C4A28] dark:text-[#C69568]"
               >
                 {result.period.complete ? (
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
