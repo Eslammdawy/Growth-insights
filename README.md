@@ -1,4 +1,4 @@
-# Sales Growth Analyzer (React + TypeScript)
+# Sales Growth Overview (React + TypeScript)
 
 Client-side analytical dashboard for **HPG (Hefny Pharma Group)** that measures quarterly sales growth versus the same quarter prior year (YoY) from the pre-converted columnar dataset (`public/data/sales.json.gz`).
 
