@@ -73,6 +73,13 @@ export const TableJumpBar: React.FC = () => {
     });
   };
 
+  const jumpToFilters = () => {
+    window.dispatchEvent(new CustomEvent('expand-filters'));
+    requestAnimationFrame(() => {
+      scrollToElement('section-filters');
+    });
+  };
+
   const jumpToDrivers = () => {
     window.dispatchEvent(new CustomEvent('expand-drivers'));
     requestAnimationFrame(() => {
@@ -100,7 +107,7 @@ export const TableJumpBar: React.FC = () => {
         <div className="flex items-center gap-1.5 text-xs">
           <button
             type="button"
-            onClick={() => scrollToElement('section-filters')}
+            onClick={jumpToFilters}
             className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-1 font-bold text-indigo-800 shadow-sm transition-all hover:bg-indigo-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-indigo-200 dark:hover:bg-indigo-600"
           >
             <Compass className="h-3 w-3" />

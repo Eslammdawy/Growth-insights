@@ -1,8 +1,8 @@
 # Worklog & Application Status (`worklog.md`)
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-11-29
 **Application**: Sales Growth Analyzer
-**Status**: Healthy — All TypeScript compiler checks (`tsc --noEmit`), Vitest unit, acceptance, export, converter & totals-check tests (`60/60`), production Vite build (`npm run build`), and real-data totals reconciliation (`npm run check-totals`, `28/28` checks) pass with zero errors.
+**Status**: Healthy — `npm run typecheck`, Vitest (`60/60`), and `npm run build` (`5.31s`) pass with zero errors, and live browser verification passed across desktop (`1280px`, `1024px`), dark mode, and mobile (`390px`).
 
 ---
 
@@ -356,6 +356,24 @@
   - Renamed the header title from `Sales Growth Analyzer` to `Sales Growth Overview` (and updated `<title>` in `index.html` to match).
   - Replaced the indigo/violet/cyan gradient title styling and indigo/cyan period banner styling with brown colors (`text-[#6B3A1E] dark:text-[#D6A77A]` on the title and `text-[#7C4A28] dark:text-[#C69568]` on the live period comparison banner).
 - **Files Touched**: `src/components/TopBar.tsx`, `index.html`, `README.md`, `worklog.md`.
+
+### 1.33 Collapsible Guide Report Filter Bar (2026-11-29)
+- **Collapsible Chevron & Filter Group Wrapper (`src/components/Filters.tsx`)**:
+  - Added local `open` state (`true` by default) and an accessible indigo chevron toggle button (`type="button"`, `aria-expanded`, `aria-controls="guide-report-body"`, `title`/`aria-label`) before the Compass icon and `Guide Report` title, matching the toggle pattern in `LevelTable.tsx` and `CustomerDynamics.tsx`.
+  - Wrapped the **Line, Brand & Product** and **Distributor** filter groups in `#guide-report-body` (`hidden={!open}`, `className={open ? 'contents' : 'hidden'}`) so the container remains in the DOM when collapsed, preserves desktop/mobile flex wrapping, avoids `overflow-hidden` dropdown clipping, and keeps the active filter count badge, active filter chips, and **Reset filters** visible without clearing selections.
+- **Jump Bar Auto-Expand (`src/components/TableJumpBar.tsx`)**:
+  - Updated **Filters / Top** to dispatch an `expand-filters` window event before smooth-scrolling to `#section-filters`; `Filters.tsx` listens for `expand-filters` to reopen the section and cleans up the listener on unmount.
+- **Verification**: `npm run typecheck`, `npm test` (`60/60`), and `npm run build` (`6.03s`) all passed. Live browser check started at `http://localhost:5173/` and was paused by user takeover in the browser panel.
+- **Files Touched**: `src/components/Filters.tsx`, `src/components/TableJumpBar.tsx`, `README.md`, `worklog.md`.
+
+### 1.34 Single-Line Guide Report Filter Bar Alignment (2026-11-29)
+- **Removed Group Label Pills & Single-Line Desktop Autofit (`src/components/Filters.tsx`)**:
+  - Removed the `"Line, Brand & Product"` (indigo) and `"Distributor"` (emerald) badge labels inside the two tinted filter containers while preserving both tinted border boxes.
+  - Updated the title and filter-group flex containers with `lg:flex-nowrap`, `min-w-0`, and `shrink-0` on the title and arrow separators so **Guide Report** and all four filter triggers (`Line`, `Brand`, `Product`, `Distributor`) autofit on a single horizontal row on desktop (`1280px` and `1024px`), while wrapping cleanly below `lg` (e.g., `390px` mobile) and allowing active filter chips + **Reset filters** to sit inline or wrap cleanly onto a second row.
+- **Graceful Multi-Select Trigger Truncation (`src/components/SearchableMultiSelect.tsx`, `src/components/CheckboxMultiSelect.tsx`)**:
+  - Added `min-w-0` on the trigger wrapper/text and `max-w-full whitespace-nowrap` + `shrink-0` on labels, clear buttons, and chevron icons so tight desktop widths truncate long filter labels cleanly without multi-line button wrapping.
+- **Verification**: `npm run typecheck`, `npm test` (`60/60`), and `npm run build` (`5.31s`) passed; browser checks on `http://localhost:5173/` verified single-line desktop alignment (`1280px` and `1024px`), unclipped dropdowns, preserved selections across collapse/expand and **Filters / Top**, dark mode, and `390px` mobile wrapping.
+- **Files Touched**: `src/components/Filters.tsx`, `src/components/SearchableMultiSelect.tsx`, `src/components/CheckboxMultiSelect.tsx`, `README.md`, `worklog.md`.
 
 ---
 

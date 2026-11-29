@@ -108,13 +108,13 @@ export const SearchableMultiSelect: React.FC<MultiSelectProps> = ({
   };
 
   return (
-    <div ref={ref} className={`relative ${open ? 'z-50' : 'z-10'}`}>
+    <div ref={ref} className={`relative min-w-0 ${open ? 'z-50' : 'z-10'}`}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-label={ariaLabel}
-        className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+        className={`flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
           selected.length > 0
             ? tone.activeBtn
             : open
@@ -122,8 +122,8 @@ export const SearchableMultiSelect: React.FC<MultiSelectProps> = ({
               : 'border-indigo-200/80 bg-white/85 text-slate-700 hover:border-indigo-300 hover:bg-white dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:border-indigo-500/60'
         }`}
       >
-        <span className="font-medium text-slate-500 dark:text-slate-400">{label}:</span>
-        <span className="max-w-[140px] truncate font-semibold">
+        <span className="shrink-0 font-medium text-slate-500 dark:text-slate-400">{label}:</span>
+        <span className="min-w-0 max-w-[140px] truncate font-semibold">
           {selected.length === 0
             ? `${placeholder} (${(placeholderCount ?? options.length).toLocaleString('en-US')})`
             : selected.length === 1
@@ -145,13 +145,13 @@ export const SearchableMultiSelect: React.FC<MultiSelectProps> = ({
                 onChange([]);
               }
             }}
-            className="rounded-full p-0.5 hover:bg-indigo-500/20"
+            className="shrink-0 rounded-full p-0.5 hover:bg-indigo-500/20"
           >
             <X className="h-3 w-3" />
           </span>
         )}
         <ChevronDown
-          className={`h-3.5 w-3.5 opacity-70 transition-transform duration-150 ${
+          className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-150 ${
             open ? 'rotate-180 text-indigo-600 dark:text-indigo-400' : ''
           }`}
         />

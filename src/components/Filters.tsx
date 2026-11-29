@@ -1,5 +1,5 @@
-import React, { useMemo, useTransition } from 'react';
-import { ArrowRight, Compass, RotateCcw, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState, useTransition } from 'react';
+import { ArrowRight, ChevronDown, ChevronUp, Compass, RotateCcw, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { brandOptions, distributorOptions, itemOptions } from '../lib/aggregate';
 import {
@@ -14,6 +14,13 @@ import { SearchableMultiSelect } from './SearchableMultiSelect';
 
 export const Filters: React.FC = () => {
   const [, startTransition] = useTransition();
+  const [open, setOpen] = useState(true);
+
+  useEffect(() => {
+    const onExpand = () => setOpen(true);
+    window.addEventListener('expand-filters', onExpand);
+    return () => window.removeEventListener('expand-filters', onExpand);
+  }, []);
   const {
     meta,
     lines,
@@ -93,9 +100,20 @@ export const Filters: React.FC = () => {
       className="glass-panel relative z-30 scroll-mt-20 rounded-2xl border border-indigo-200/70 bg-gradient-to-r from-white/90 via-indigo-50/40 to-cyan-50/40 px-3.5 py-2.5 dark:border-indigo-500/25 dark:from-slate-900/90 dark:via-indigo-950/40 dark:to-slate-900/90"
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 lg:flex-nowrap">
           {/* Guided Filter Title */}
-          <div className="flex items-center gap-1.5 pr-1 text-xs font-bold text-indigo-900 dark:text-indigo-200">
+          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap pr-1 text-xs font-bold text-indigo-900 dark:text-indigo-200">
+            <button
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+              aria-controls="guide-report-body"
+              title={open ? 'Collapse Guide Report' : 'Expand Guide Report'}
+              aria-label={open ? 'Collapse Guide Report' : 'Expand Guide Report'}
+              className="rounded-lg p-1 text-indigo-600 hover:bg-indigo-500/15 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-indigo-300 dark:hover:bg-slate-800"
+            >
+              {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm">
               <Compass className="h-3.5 w-3.5" />
             </span>
@@ -107,62 +125,58 @@ export const Filters: React.FC = () => {
             )}
           </div>
 
-          {/* Line, Brand & Product Filters */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-200/70 bg-indigo-50/35 px-2 py-1 dark:border-indigo-500/20 dark:bg-indigo-950/20">
-            <span className="rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-800 dark:bg-indigo-500/25 dark:text-indigo-200">
-              Line, Brand & Product
-            </span>
-            <SearchableMultiSelect
-              label="Line"
-              scopeBadge="Latest Period"
-              options={availableLines}
-              selected={lines}
-              onChange={(next) => startTransition(() => setLines(next))}
-              placeholder="All Lines"
-              accent="purple"
-            />
-            <ArrowRight className="hidden h-3 w-3 text-indigo-400 sm:inline-block" />
-            <SearchableMultiSelect
-              label="Brand"
-              scopeBadge={lines.length > 0 ? `In ${lines.length} Line${lines.length > 1 ? 's' : ''}` : 'Brand'}
-              options={availableBrands}
-              selected={brands}
-              onChange={(next) => startTransition(() => setBrands(next))}
-              placeholder="All Brands"
-              accent="indigo"
-            />
-            <ArrowRight className="hidden h-3 w-3 text-indigo-400 sm:inline-block" />
-            <SearchableMultiSelect
-              label="Product"
-              scopeBadge={
-                brands.length > 0
-                  ? `In ${brands.length} Brand${brands.length > 1 ? 's' : ''}`
-                  : lines.length > 0
-                    ? `In ${lines.length} Line${lines.length > 1 ? 's' : ''}`
-                    : 'Product'
-              }
-              options={availableItems}
-              selected={items}
-              onChange={(next) => startTransition(() => setItems(next))}
-              placeholder="All Products"
-              accent="cyan"
-            />
-          </div>
+          <div id="guide-report-body" hidden={!open} className={open ? 'contents' : 'hidden'}>
+            {/* Line, Brand & Product Filters */}
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-xl border border-indigo-200/70 bg-indigo-50/35 px-2 py-1 dark:border-indigo-500/20 dark:bg-indigo-950/20 lg:flex-nowrap">
+              <SearchableMultiSelect
+                label="Line"
+                scopeBadge="Latest Period"
+                options={availableLines}
+                selected={lines}
+                onChange={(next) => startTransition(() => setLines(next))}
+                placeholder="All Lines"
+                accent="purple"
+              />
+              <ArrowRight className="hidden h-3 w-3 shrink-0 text-indigo-400 sm:inline-block" />
+              <SearchableMultiSelect
+                label="Brand"
+                scopeBadge={lines.length > 0 ? `In ${lines.length} Line${lines.length > 1 ? 's' : ''}` : 'Brand'}
+                options={availableBrands}
+                selected={brands}
+                onChange={(next) => startTransition(() => setBrands(next))}
+                placeholder="All Brands"
+                accent="indigo"
+              />
+              <ArrowRight className="hidden h-3 w-3 shrink-0 text-indigo-400 sm:inline-block" />
+              <SearchableMultiSelect
+                label="Product"
+                scopeBadge={
+                  brands.length > 0
+                    ? `In ${brands.length} Brand${brands.length > 1 ? 's' : ''}`
+                    : lines.length > 0
+                      ? `In ${lines.length} Line${lines.length > 1 ? 's' : ''}`
+                      : 'Product'
+                }
+                options={availableItems}
+                selected={items}
+                onChange={(next) => startTransition(() => setItems(next))}
+                placeholder="All Products"
+                accent="cyan"
+              />
+            </div>
 
-          {/* Distributor Filter (options narrowed by Line/Brand/Product) */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-emerald-200/70 bg-emerald-50/35 px-2 py-1 dark:border-emerald-500/20 dark:bg-emerald-950/20">
-            <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 dark:bg-emerald-500/25 dark:text-emerald-200">
-              Distributor
-            </span>
-            <CheckboxMultiSelect
-              label="Distributor"
-              scopeBadge={productScopeBadge}
-              options={availableDistributors}
-              value={distributorFilter}
-              onChange={(next) => startTransition(() => setDistributorFilter(next))}
-              placeholder="All Distributors"
-              accent="emerald"
-            />
+            {/* Distributor Filter (options narrowed by Line/Brand/Product) */}
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-xl border border-emerald-200/70 bg-emerald-50/35 px-2 py-1 dark:border-emerald-500/20 dark:bg-emerald-950/20 lg:flex-nowrap">
+              <CheckboxMultiSelect
+                label="Distributor"
+                scopeBadge={productScopeBadge}
+                options={availableDistributors}
+                value={distributorFilter}
+                onChange={(next) => startTransition(() => setDistributorFilter(next))}
+                placeholder="All Distributors"
+                accent="emerald"
+              />
+            </div>
           </div>
         </div>
 
