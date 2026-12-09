@@ -4,16 +4,16 @@ Client-side analytical dashboard for **HPG (Hefny Pharma Group)** that measures 
 
 ## Architecture & Data Loading
 
-The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG Sales_SalesPerDistributor Cy 2026.xlsx`) contain **924,963 raw rows** across PY 2025 and CY 2026 (**901,697 active `Sales` + `Return Sales` rows**). To keep the payload small and interactive slicing instantaneous:
+The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG Sales_SalesPerDistributor Cy 2026.xlsx`) contain **1,036,478 raw rows** across PY 2025 and CY 2026 (**1,009,683 active `Sales` + `Return Sales` rows**). To keep the payload small and interactive slicing instantaneous:
 
 1. **Node Streaming Converter (`npm run convert`)**:
    - Reads each `.xlsx` central directory via random access, inflates `xl/sharedStrings.xml` and the first worksheet incrementally with `fflate`, and scans rows chunk-by-chunk without loading the full XML into memory.
    - Filters columns to the 15 `REQUIRED_COLUMNS` (dropping the 14 unused columns), prints raw per-year/type validation totals, then runs `optimizeDataset` to exclude unsupported transaction types (`Bonus` / `Return Bonus`), round `Quantity` and `Value` to 4 decimal places (`round4`), sort rows Item-first for gzip locality, and compact unused dictionary entries while preserving `dict[0] === ''`.
-   - Dictionary-encodes string columns (`dict` + `Int32Array` codes) and stores numeric columns (`Date`, `Quantity`, `Value`) as `Float64Array`, writing `public/data/sales.json.gz` (**5.64 MiB / 5.91 MB**, git-ignored).
+   - Dictionary-encodes string columns (`dict` + `Int32Array` codes) and stores numeric columns (`Date`, `Quantity`, `Value`) as `Float64Array`, writing `public/data/sales.json.gz` (**6.23 MiB / 6.53 MB**, git-ignored).
    - Automatically runs a post-conversion totals reconciliation (`scripts/totals-check.ts`) verifying **Source `.xlsx` → `sales.json.gz` → dashboard engine KPI total → every level's total** (across `SubType`, `SubType` children, `Chains`, `Distributor + excluded`, `Territory`, `Brick`, `Customer`, `Line`, `Item`, and `Month` under both Full-year LFL-off and Default LFL-on scenarios, with tolerances `rows * 5e-5 + 0.005` for 4-dp JSON rounding and `max(0.005, |expected| * 1e-9)` for engine/level sums), exiting non-zero on any `FAIL`.
 2. **In-Browser Web Worker (`src/workers/data.worker.ts`)**:
    - Automatically fetches `./data/sales.json.gz` on startup, decompresses via `DecompressionStream` (with `fflate` fallback), and builds typed-array indexes in memory.
-   - **Single-Pass Multi-Level Aggregation (`src/lib/aggregate.ts`)**: computes net and gross totals, monthly trends, Territory × Month matrix, 4 dashboard table levels (`SubType`, `Chains`, `Territory`, `Customer`), Customer Dynamics cohorts/retention, and Contribution-to-Growth & Price/Volume/Mix decomposition simultaneously in a single typed-array pass across the 901k active rows.
+   - **Single-Pass Multi-Level Aggregation (`src/lib/aggregate.ts`)**: computes net and gross totals, monthly trends, Territory × Month matrix, 4 dashboard table levels (`SubType`, `Chains`, `Territory`, `Customer`), Customer Dynamics cohorts/retention, and Contribution-to-Growth & Price/Volume/Mix decomposition simultaneously in a single typed-array pass across the ~1.01M active rows.
    - **Superseded Request Cancellation**: Aborts superseded analysis requests on rapid filter changes, skipping worker execution and discarding outdated calculations.
    - **On-Demand Item Breakdown (`analyzeItems`)**: lazily computes per-item breakdowns (including gross sales and returns) inside the Web Worker whenever any table row, `Chain` child row, or Defector Watchlist row is expanded.
 
