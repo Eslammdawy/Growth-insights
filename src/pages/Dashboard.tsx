@@ -160,17 +160,21 @@ export const Dashboard: React.FC = () => {
               <KpiCards />
 
               {/* Primary Charts Row: Composed Monthly Trend + Top N YoY Growth Chart */}
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                <ErrorBoundary title="Monthly Trend Chart">
-                  <Suspense fallback={<ChartSkeleton />}>
-                    <MonthChart />
-                  </Suspense>
-                </ErrorBoundary>
-                <ErrorBoundary title="YoY Growth Chart">
-                  <Suspense fallback={<ChartSkeleton />}>
-                    <GrowthChart />
-                  </Suspense>
-                </ErrorBoundary>
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+                <div className="min-w-0 lg:col-span-7">
+                  <ErrorBoundary title="Monthly Trend Chart">
+                    <Suspense fallback={<ChartSkeleton />}>
+                      <MonthChart />
+                    </Suspense>
+                  </ErrorBoundary>
+                </div>
+                <div className="min-w-0 lg:col-span-5">
+                  <ErrorBoundary title="YoY Growth Chart">
+                    <Suspense fallback={<ChartSkeleton />}>
+                      <GrowthChart />
+                    </Suspense>
+                  </ErrorBoundary>
+                </div>
               </div>
 
               {/* In-page jump bar */}

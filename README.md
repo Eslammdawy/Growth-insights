@@ -83,15 +83,17 @@ The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG 
 
 ## Growth Drivers, Customer Dynamics & Visual Insights
 
-Every visual on the dashboard includes: (1) an `sr-only` text summary alternative and an interactive **Chart / Table** toggle button, (2) full **dark-mode** support, (3) formatted tooltips via [`src/lib/format.ts`](src/lib/format.ts), and (4) a meaningful **empty state** with a filter reset button.
+Every visual on the dashboard includes: (1) an `sr-only` text summary alternative (`GrowthDrivers`, `BubbleScatterChart`, `CyTreemap`, and `CustomerDynamics` also include an interactive **Chart / Table** toggle button), (2) full **dark-mode** support, (3) formatted tooltips via [`src/lib/format.ts`](src/lib/format.ts), and (4) a meaningful **empty state** with a filter reset button.
 
 1. **Growth Drivers — Contribution Bridge & Narrative (`src/components/GrowthDrivers.tsx`, `#section-drivers`)**:
    - Deterministic plain-English headline banner (`buildHeadline`) covering 6 portfolio edge cases, accompanied by concentration chips (`Top 5` share of gains & `Top 1` detractor share of decline), a single-entity dominance warning badge (`>50%` of positive growth), and a metric-synced portfolio Returns Rate chip (`Returns rate %` vs `PY %`, highlighted when elevated `> 1.25×` PY and `≥ 1%`).
    - Interactive horizontal contribution waterfall (`buildWaterfall`) bridging `PY` → Top positive drivers → Top negative detractors → `Other growth / decline` → `CY` across `SubType`, `Chains`, `Territory`, or `Item`, alongside clickable Top-5 Contributors and Top-5 Detractors strips.
 2. **Upgraded Monthly PY vs CY & YoY % (`src/components/MonthChart.tsx`)**:
-   - Recharts `ComposedChart` pairing `PY` and `CY` bars (with compact outside-end labels) on the primary left Y-axis with a `YoY Growth %` line overlay on a secondary right Y-axis.
+   - Occupies the wider left column (`lg:col-span-7` in a 12-column desktop grid, aligned top-and-bottom with the Top-10 chart) as a chart-only Recharts `ComposedChart` pairing `PY` and `CY` bars (`maxBarSize={44}`, tightened Y-axis widths and horizontal margins) on the primary left Y-axis with a `YoY Growth %` line overlay on a secondary right Y-axis.
+   - Displays a compact single-row header with the subtitle moved to a title tooltip and inline per-month `YoY %` pills, and keeps compact outside-end `PY`/`CY` bar value labels visible for up to 6 active months.
 3. **Top-10 Growth Leaders / Decliners (`src/components/GrowthChart.tsx`)**:
-   - Horizontal bar chart of top entities by `YoY Δ`, `YoY %`, or `CY Share` across any selectable level (`SubType`, `Chains`, `Territory`, `Brick`, `Customer`), with outside-end `YoY %` labels plus a bracketed 1-decimal **CY Share** of the filtered total (metric-synced: Units or Value), colored by the shared Okabe-Ito palette (`src/lib/palette.ts`). In `CY Share` mode, rows rank by CY share descending while bars plot `YoY %` (including `New` and flat `0%` entries). Both the tooltip and the Table view also include **CY Share**.
+   - Sits directly alongside Monthly Trend (`lg:col-span-5`) as a chart-only horizontal bar chart locked to **`YoY Δ`** ranking across any selectable level (`SubType`, `Chains`, `Territory`, `Brick`, `Customer`).
+   - Uses tightened horizontal margins and Y-axis width (`115px`) to fit the narrower 5/12 column while keeping outside-end `YoY %` labels plus a bracketed 1-decimal **CY Share** of the filtered total (metric-synced: Units or Value), opposite-side label placement for declining bars, full hover tooltips, and colors from the shared Okabe-Ito palette (`src/lib/palette.ts`).
 4. **Bubble Scatter (`src/components/BubbleScatterChart.tsx`)**:
    - Plots `x = PY`, `y = YoY %`, `size = CY`, and `color = status` (`Growing`, `Declining`, `New`, `Lost`, `Flat`) across `SubType`, `Chains`, `Territory`, `Brick`, or `Customer`. Clicking any bubble adds a cross-filter drill chip.
 5. **CY Value Treemap Colored by Growth (`src/components/CyTreemap.tsx`)**:
@@ -130,7 +132,7 @@ Each level table includes:
 
 ## Performance & State Architecture
 
-1. **Granular Selectors (`useShallow`)**: Isolated Zustand store subscriptions prevent table re-renders when typing in the search boxes, toggling chart modes, or switching driver levels.
+1. **Granular Selectors (`useShallow`)**: Isolated Zustand store subscriptions prevent table re-renders when typing in the search boxes, switching chart levels, or switching driver levels.
 2. **Concurrent Transitions (`useTransition`)**: Filter, period, and view switches are scheduled as low-priority transitions, keeping the user interface completely responsive.
 3. **Code-Splitting & Lazy Loading**: All chart and analytical sections (`GrowthDrivers`, `MonthChart`, `GrowthChart`, `BubbleScatterChart`, `CyTreemap`, `CustomerDynamics`) are lazily loaded with `Suspense` skeletons and isolated by an `ErrorBoundary`.
 4. **URL Hash Synchronization (`useSyncExternalStore`)**:

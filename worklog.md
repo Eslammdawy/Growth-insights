@@ -1,8 +1,8 @@
 # Worklog & Application Status (`worklog.md`)
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-13
 **Application**: Sales Growth Analyzer
-**Status**: Healthy — `npm run convert` (`RESULT: PASS`, 28 checks), `npm run typecheck`, Vitest (`60/60`), and `npm run build` (`6.01s`) all pass with zero errors.
+**Status**: Healthy — `npm run typecheck`, Vitest (`60/60`), and `npm run build` (`6.44s`) all pass with zero errors.
 
 ---
 
@@ -385,15 +385,28 @@
 - **Verification & Build**: `npm test` (`60/60`) and `npm run build` (`tsc --noEmit && vite build`, `6.01s`) passed cleanly, refreshing `dist/data/sales.json.gz` (`6,528,349` bytes).
 - **Files Touched**: `README.md`, `worklog.md` (`public/data/sales.json.gz` and `dist/` regenerated, git-ignored).
 
+### 1.36 Primary Charts Layout & 6-Month Monthly Trend Refinement (2026-12-13)
+- **Asymmetric Aligned Grid (`src/pages/Dashboard.tsx`)**:
+  - Switched the Primary Charts Row from `lg:grid-cols-2` (50/50) to `lg:grid-cols-12`, allocating `min-w-0 lg:col-span-7` (~58%) to `MonthChart` and `min-w-0 lg:col-span-5` (~42%) to `GrowthChart` while keeping both cards flush in height (`h-full`) and aligned side-by-side on desktop (`lg+`).
+- **Monthly Trend 6-Month Optimization & Table Toggle Removal (`src/components/MonthChart.tsx`)**:
+  - Removed the `Chart / Table` toggle button and HTML table view, moved the subtitle (`{pyYear} vs {cyYear} bars with YoY % line`) into the `<h2>` `title` tooltip, and kept the compact per-month `YoY %` pills on a single header row.
+  - Widened the bars (`maxBarSize={44}`, `barGap={4}`, `barCategoryGap="16%"`), tightened left/right Y-axis widths (`46px`) and horizontal chart margins (`top: 20, right: 4, left: 0, bottom: 0`), and raised the top-of-bar `<LabelList>` threshold to `data.length <= 6` while keeping `h-[280px]`.
+- **Streamlined Top-10 YoY Δ Chart (`src/components/GrowthChart.tsx`, `src/store/useDashboardStore.ts`)**:
+  - Removed the `Chart / Table` toggle and HTML table view as well as the `YoY Δ | YoY % | CY Share` mode toggle (removing unused `chartMode` and `setChartMode` from `useDashboardStore.ts`), locking the chart to `YoY Δ` with only the title and Level `<select>` in a single-row header.
+  - Tightened `YAxis` width (`115px`, 18-char name truncation) and margins (`right: 88, left: 4`) for the 5/12 column while preserving outside-end `YoY % (CY Share)` labels (with opposite-side placement for declining bars) and full tooltips.
+- **Verification**: `npm run typecheck`, `npm test` (`60/60`), and `npm run build` (`6.44s`) passed with zero errors.
+- **Files Touched**: `src/pages/Dashboard.tsx`, `src/components/MonthChart.tsx`, `src/components/GrowthChart.tsx`, `src/store/useDashboardStore.ts`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
 - **Automated Tests (`npm test`)**: Passed (`60/60` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/kpi.test.ts` (9 tests), `src/lib/exportExcel.test.ts` (6 tests), `scripts/convert.test.ts` (4 tests), `scripts/totals-check.test.ts` (3 tests), and `src/lib/acceptance.test.ts` (30 tests)).
-- **Production Build (`npm run build`)**: Passed cleanly in `6.01s` with zero new runtime dependencies. `public/data/sales.json.gz` and `dist/data/sales.json.gz` are `6.23 MiB` (`6,528,349 bytes`).
+- **Production Build (`npm run build`)**: Passed cleanly in `6.44s` with zero new runtime dependencies. `public/data/sales.json.gz` and `dist/data/sales.json.gz` are `6.23 MiB` (`6,528,349 bytes`).
 - **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,009,683` rows] and LFL-on [`928,882` rows] scenarios). Lazy-loaded chunk sizes:
-  - `GrowthDrivers-*.js`: `18.12 kB` (`5.15 kB` gzip)
+  - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip)
+  - `GrowthDrivers-*.js`: `18.48 kB` (`5.25 kB` gzip)
   - `CustomerDynamics-*.js`: `24.44 kB` (`6.28 kB` gzip)
-  - `MonthChart-*.js`: `43.25 kB` (`10.88 kB` gzip)
+  - `MonthChart-*.js`: `40.15 kB` (`10.39 kB` gzip)
   - `data.worker-*.js`: `43.29 kB`

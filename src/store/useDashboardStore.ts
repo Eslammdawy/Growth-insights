@@ -115,7 +115,6 @@ export interface DashboardState {
   drill: DrillChip[];
 
   // Chart & UI state
-  chartMode: 'delta' | 'growth' | 'share';
   chartLevel: Level;
   driverLevel: InsightLevel;
   showReturns: boolean;
@@ -146,7 +145,6 @@ export interface DashboardState {
   removeDrillChip: (index: number) => void;
   clearDrillChips: () => void;
   resetFilters: () => void;
-  setChartMode: (m: 'delta' | 'growth' | 'share') => void;
   setChartLevel: (l: Level) => void;
   setDriverLevel: (l: InsightLevel) => void;
   setShowReturns: (show: boolean) => void;
@@ -223,7 +221,6 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   items: [],
   drill: [],
 
-  chartMode: 'delta',
   chartLevel: 'subtype',
   driverLevel: initialHash.driverLevel ?? 'subtype',
   showReturns: initialHash.showReturns ?? false,
@@ -495,7 +492,6 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     void get().refreshAnalysis();
   },
 
-  setChartMode: (chartMode) => set({ chartMode }),
   setChartLevel: (chartLevel) => set({ chartLevel }),
   setDriverLevel: (driverLevel) => {
     set({ driverLevel });
