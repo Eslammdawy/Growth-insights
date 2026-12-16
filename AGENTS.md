@@ -57,3 +57,20 @@ reporting the refresh as done:
    - Log the data refresh and its totals-check result under "Summary of Recent
      Improvements".
 
+## Commit all changes after EVERY change
+
+After any change to the project (code, config, docs, data pipeline, scripts,
+styling, dependencies, or rules), once verification passes and `worklog.md` and
+`README.md` are updated, you MUST stage and commit all changes in `app/` before
+reporting the task as done:
+
+1. **Stage & commit locally**:
+   - Run `git add -A` and `git commit -m "<clear, concise commit message>"`
+     inside `app/` (do not push to a remote unless the user explicitly asks).
+   - Never commit if verification (`tsc --noEmit`, tests, build, or
+     `check-totals` after a data refresh) has unresolved failures.
+
+2. **Verify & report**:
+   - Run `git status --short` to confirm a clean working tree.
+   - Include the commit hash and message in the final response.
+

@@ -415,6 +415,12 @@
 - **Verification**: `npm run typecheck` (`0` errors), `npm test` (`60/60`), and `npm run build` (`5.45s`) all passed cleanly.
 - **Files Touched**: `src/components/GrowthChart.tsx`, `README.md`, `worklog.md`.
 
+### 1.39 Add Auto-Commit Rule to AGENTS.md (2026-12-16)
+- **Project Rules Update (`AGENTS.md`)**:
+  - Added `## Commit all changes after EVERY change` to `AGENTS.md` requiring staging and committing all changes in `app/` (without pushing unless requested) after verification and doc sync, and reporting the commit hash/message with a clean working tree.
+  - README: no changes needed.
+- **Files Touched**: `AGENTS.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
