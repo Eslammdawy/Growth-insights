@@ -93,7 +93,7 @@ Every visual on the dashboard includes: (1) an `sr-only` text summary alternativ
    - Displays a compact single-row header with the subtitle moved to a title tooltip and inline per-month `YoY %` pills, and keeps compact outside-end `PY`/`CY` bar value labels visible for up to 6 active months.
 3. **Top-10 Growth Leaders / Decliners (`src/components/GrowthChart.tsx`)**:
    - Sits directly alongside Monthly Trend (`lg:col-span-5`) as a chart-only horizontal bar chart locked to **`YoY Δ`** ranking across any selectable level (`SubType`, `Chains`, `Territory`, `Brick`, `Customer`).
-   - Uses tightened horizontal margins and Y-axis width (`115px`) to fit the narrower 5/12 column while keeping outside-end `YoY %` labels plus a bracketed 1-decimal **CY Share** of the filtered total (metric-synced: Units or Value), opposite-side label placement for declining bars, full hover tooltips, and colors from the shared Okabe-Ito palette (`src/lib/palette.ts`).
+   - Uses tightened horizontal margins and Y-axis width (`115px`) to fit the narrower 5/12 column while keeping outside-end `YoY %` labels plus a bracketed 0-decimal bold blue **CY Share** of the filtered total (metric-synced: Units or Value), opposite-side label placement for declining bars, full hover tooltips, and colors from the shared Okabe-Ito palette (`src/lib/palette.ts`).
 4. **Bubble Scatter (`src/components/BubbleScatterChart.tsx`)**:
    - Plots `x = PY`, `y = YoY %`, `size = CY`, and `color = status` (`Growing`, `Declining`, `New`, `Lost`, `Flat`) across `SubType`, `Chains`, `Territory`, `Brick`, or `Customer`. Clicking any bubble adds a cross-filter drill chip.
 5. **CY Value Treemap Colored by Growth (`src/components/CyTreemap.tsx`)**:

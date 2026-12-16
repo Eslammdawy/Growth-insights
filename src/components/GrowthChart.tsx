@@ -14,7 +14,7 @@ import {
 } from 'recharts';
 import { useShallow } from 'zustand/react/shallow';
 import { CHART_LEVELS, LEVEL_LABEL, Level } from '../lib/aggregate';
-import { fmtCompact, fmtGrowth, fmtMetric, fmtPct1, fmtSigned } from '../lib/format';
+import { fmtCompact, fmtGrowth, fmtMetric, fmtPct, fmtSigned } from '../lib/format';
 import { METRIC_LABEL, deriveRow, shareOfTotal } from '../lib/metrics';
 import { SHARED_PALETTE } from '../lib/palette';
 import { useDashboardStore } from '../store/useDashboardStore';
@@ -61,7 +61,7 @@ export const GrowthChart: React.FC = () => {
           growth: d.growth,
           growthText: fmtGrowth(d.growth),
           share,
-          shareText: fmtPct1(share),
+          shareText: fmtPct(share),
         };
       })
       .filter((x) => Number.isFinite(x.val) && x.val !== 0)
@@ -237,7 +237,7 @@ export const GrowthChart: React.FC = () => {
                     >
                       {entry.growthText}
                       {entry.share !== null && (
-                        <tspan fill={isDark ? '#94a3b8' : '#64748b'} fontWeight={600}>
+                        <tspan fill={isDark ? '#60a5fa' : '#2563eb'} fontWeight={700}>
                           {` (${entry.shareText})`}
                         </tspan>
                       )}

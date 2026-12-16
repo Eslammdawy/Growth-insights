@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-16
 **Application**: Sales Growth Analyzer
-**Status**: Healthy — `tsc --noEmit`, Vitest (`60/60`), `npm run build` (`5.65s`), and `npm run convert` (`RESULT: PASS (28 checks)`) all pass with zero errors.
+**Status**: Healthy — `tsc --noEmit`, Vitest (`60/60`), `npm run build` (`5.45s`), and `npm run convert` (`RESULT: PASS (28 checks)`) all pass with zero errors.
 
 ---
 
@@ -407,13 +407,21 @@
 - **Verification & Build**: `npm test` (`60/60`) and `npm run build` (`tsc --noEmit && vite build`, `5.65s`) passed cleanly, refreshing `dist/data/sales.json.gz` (`8,040,214` bytes).
 - **Files Touched**: `README.md`, `worklog.md` (`public/data/sales.json.gz` and `dist/` regenerated, git-ignored).
 
+### 1.38 GrowthChart CY Share 0-Decimal Rounding & Bold Blue Styling (2026-12-16)
+- **0-Decimal CY Share Formatting (`src/components/GrowthChart.tsx`)**:
+  - Replaced `fmtPct1(share)` with `fmtPct(share)` for `shareText` so CY share renders rounded to 0 decimals across the bar labels, hover tooltips, and `sr-only` summary.
+- **Bold Blue Bar Label Styling (`src/components/GrowthChart.tsx`)**:
+  - Updated the `<tspan>` displaying `(${entry.shareText})` inside `<LabelList>` from slate (`#64748b` / `#94a3b8`, `fontWeight={600}`) to bold blue (`#2563eb` in light mode, `#60a5fa` in dark mode, `fontWeight={700}`).
+- **Verification**: `npm run typecheck` (`0` errors), `npm test` (`60/60`), and `npm run build` (`5.45s`) all passed cleanly.
+- **Files Touched**: `src/components/GrowthChart.tsx`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
 - **Automated Tests (`npm test`)**: Passed (`60/60` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/kpi.test.ts` (9 tests), `src/lib/exportExcel.test.ts` (6 tests), `scripts/convert.test.ts` (4 tests), `scripts/totals-check.test.ts` (3 tests), and `src/lib/acceptance.test.ts` (30 tests)).
-- **Production Build (`npm run build`)**: Passed cleanly in `5.65s` with zero new runtime dependencies. `public/data/sales.json.gz` and `dist/data/sales.json.gz` are `7.67 MiB` (`8,040,214 bytes`).
+- **Production Build (`npm run build`)**: Passed cleanly in `5.45s` with zero new runtime dependencies. `public/data/sales.json.gz` and `dist/data/sales.json.gz` are `7.67 MiB` (`8,040,214 bytes`).
 - **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,282,054` rows] and LFL-on [`1,190,279` rows] scenarios). Lazy-loaded chunk sizes:
   - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip)
   - `GrowthDrivers-*.js`: `18.48 kB` (`5.25 kB` gzip)
