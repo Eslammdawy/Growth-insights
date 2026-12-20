@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-20
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`77/77` across 9 files), `npm run build` (`5.63s`), `npm run check-totals` (`RESULT: PASS (28 checks)`), and live `npm run dev` browser check all pass with zero errors.
+**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`77/77` across 9 files), `npm run build` (`5.49s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and live `npm run dev` browser check all pass with zero errors.
 
 ---
 
@@ -452,14 +452,24 @@
 - **Documentation Sync (`README.md`, `worklog.md`)**:
   - Updated `README.md` to document actual `!isZero`/`|PY|` retention & segment rules, `avgPerActive` definition, Emerald/Rose palette, flat database-style Excel export, active chart/lazy-load list, comma-safe URL hash params (without `hmm`), and `77 tests across 9 files`.
 
+### 1.42 Data Refresh (Revised Nov 2026) & Production Build (2026-12-20)
+- **Dataset Conversion (`npm run convert`)**:
+  - Re-ran `npm run convert` against `HPG Sales_SalesPerDistributor Py 2025.xlsx` (`547,900` rows) and the updated `HPG Sales_SalesPerDistributor Cy 2026.xlsx` (`767,621` rows; revised Nov 2026 data, −2 raw rows vs. prior refresh), parsing `1,315,521` raw rows total.
+  - Dropped `33,469` unsupported `Bonus` / `Return Bonus` rows (`17,075` in 2025, `16,394` in 2026) and exported `1,282,052` active `Sales` + `Return Sales` rows (`530,825` in 2025, `751,227` in 2026) to `public/data/sales.json.gz` (`7.67 MiB` / `8,040,157` bytes).
+- **Totals Reconciliation (`checkTotals`)**:
+  - Automatic post-convert totals check passed: **`RESULT: PASS (28 checks)`** across Source `.xlsx` → `sales.json.gz` → Engine (`PY Net Value 345,577,931.60`, `CY Net Value 548,205,012.46`, `PY Net Qty 4,860,413.15`, `CY Net Qty 6,362,925.48`, `PY Gross Value 369,642,817.64`, `CY Gross Value 585,788,770.35`) → all 10 level checks under both Full-year (LFL off, `1,282,052` matched rows) and Default (LFL on, `Jul–Nov-25 vs Jul–Nov-26`, `1,190,277` matched rows, `PY Net Value 275,132,689.86`).
+  - Expected `INFO` structural gaps verified: `33,469` converter-dropped `Bonus`/`Return Bonus` rows, `0` engine-excluded no-`Line` rows, `Ezaby` excluded from the `Distributor` table (`CY V = 18,244,206.43`, `CY Q = 155,230.18`), and `0` unassigned/independent `Chain` rows (`122` named chains).
+- **Verification & Build**: `npm test` (`77/77` across 9 files) and `npm run build` (`tsc --noEmit && vite build`, `5.49s`) passed cleanly, refreshing `dist/data/sales.json.gz` (`8,040,157` bytes, matching `public/data/sales.json.gz`).
+- **Files Touched**: `README.md`, `worklog.md` (`public/data/sales.json.gz` and `dist/` regenerated, git-ignored).
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
 - **Automated Tests (`npm test`)**: Passed (`77/77` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/kpi.test.ts` (9 tests), `src/workers/workerClient.test.ts` (5 tests), `src/lib/hashState.test.ts` (4 tests), `src/lib/periods.test.ts` (4 tests), `src/lib/exportExcel.test.ts` (7 tests), `scripts/convert.test.ts` (4 tests), `scripts/totals-check.test.ts` (3 tests), and `src/lib/acceptance.test.ts` (33 tests)).
-- **Production Build (`npm run build`)**: Passed cleanly in `5.63s` with zero new runtime dependencies (`@tanstack/react-table` removed). `public/data/sales.json.gz` and `dist/data/sales.json.gz` are `7.67 MiB` (`8,040,214 bytes`).
-- **Live Totals Check (`npm run check-totals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,282,054` rows] and LFL-on [`1,190,279` rows] scenarios). Lazy-loaded chunk sizes:
+- **Production Build (`npm run build`)**: Passed cleanly in `5.49s` with zero new runtime dependencies (`@tanstack/react-table` removed). `public/data/sales.json.gz` and `dist/data/sales.json.gz` are `7.67 MiB` (`8,040,157 bytes`).
+- **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,282,052` rows] and LFL-on [`1,190,277` rows] scenarios). Lazy-loaded chunk sizes:
   - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip)
   - `GrowthDrivers-*.js`: `18.48 kB` (`5.24 kB` gzip)
   - `CustomerDynamics-*.js`: `24.72 kB` (`6.39 kB` gzip)
