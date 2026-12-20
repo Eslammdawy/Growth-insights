@@ -11,7 +11,7 @@ const nf2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFr
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 const clean = (x: number) => (Object.is(x, -0) || Math.abs(x) < 1e-9 ? 0 : x);
-const round0 = (x: number): number => {
+export const round0 = (x: number): number => {
   const c = clean(x);
   const r = Math.sign(c) * Math.round(Math.abs(c));
   return Object.is(r, -0) || r === 0 ? 0 : r;

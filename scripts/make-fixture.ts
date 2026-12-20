@@ -12,6 +12,7 @@ import { REQUIRED_COLUMNS } from '../src/lib/config';
 import { Dataset, decodeDataset, rowObject } from '../src/lib/columnar';
 import { parseXlsx } from '../src/lib/parse';
 import { fileSource } from './node-source';
+import { DEFAULT_INPUTS } from './workbooks';
 
 const OUT = resolve('src/lib/__fixtures__/sample.json');
 const TARGET = 3000;
@@ -46,7 +47,7 @@ async function main() {
     try {
       await access(input);
     } catch {
-      input = '../HPG Sales_SalesPerDistributorCustomerLevel Q3-2026.xlsx';
+      input = DEFAULT_INPUTS[1];
     }
   }
   console.log(`Loading ${resolve(input)}`);

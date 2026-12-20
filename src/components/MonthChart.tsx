@@ -173,7 +173,10 @@ export const MonthChart: React.FC = () => {
               axisLine={false}
               tickLine={false}
               width={46}
-              domain={[0, (dataMax: number) => Math.ceil(dataMax * 1.16)]}
+              domain={[
+                (dataMin: number) => (dataMin < 0 ? Math.floor(dataMin * 1.16) : 0),
+                (dataMax: number) => (dataMax > 0 ? Math.ceil(dataMax * 1.16) : 1),
+              ]}
             />
             <YAxis
               yAxisId="right"

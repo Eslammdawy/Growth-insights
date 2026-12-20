@@ -15,7 +15,6 @@
     "make-fixture": "tsx scripts/make-fixture.ts"
   },
   "dependencies": {
-    "@tanstack/react-table": "^8.21.3",
     "@tanstack/react-virtual": "^3.14.22",
     "fflate": "^0.8.3",
     "lucide-react": "^0.460.0",

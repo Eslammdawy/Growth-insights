@@ -15,7 +15,7 @@ function formatGrowthCell(g: Growth): number | string {
   if (g.kind === 'pct') return g.value;
   if (g.kind === 'lost') return -1.0;
   if (g.kind === 'new') return 'New';
-  return 'â€“';
+  return '–';
 }
 
 function formatStatusLabel(status: GrowthStatus): string {
@@ -35,7 +35,7 @@ function formatStatusLabel(status: GrowthStatus): string {
 
 function formatContribCell(delta: number, totalPy: number): number | string {
   const raw = contributionPp(delta, totalPy);
-  return raw !== null && Number.isFinite(raw) ? raw : 'â€“';
+  return raw !== null && Number.isFinite(raw) ? raw : '–';
 }
 
 function computeColWidths(headers: string[], dataRows: (string | number)[][]): { wch: number }[] {
@@ -72,7 +72,7 @@ function applyAutoFilter(ws: XLSX.WorkSheet, nCols: number, nDataRows: number): 
 }
 
 /**
- * Flat (database-style) export layout for the level tables: one row per level value Ã— Item,
+ * Flat (database-style) export layout for the level tables: one row per level value × Item,
  * with the parent's descriptive columns repeated on every row. No parent subtotal rows,
  * no Total row, no Type column, no indentation, so the sheet can be filtered / pivoted safely.
  */
@@ -90,7 +90,7 @@ function flatParentCells(level: Level, r: GroupRow): (string | number)[] {
 
 /**
  * Builds the flat data rows for one level. Parents keep the given order; each parent's
- * items are sorted by YoY Growth (Î”, in `sortMetric`) desc. A parent without any item
+ * items are sorted by YoY Growth (Δ, in `sortMetric`) desc. A parent without any item
  * breakdown is emitted once with blank Item/Brand so its sales are never dropped.
  */
 function buildFlatLevelRows(
@@ -146,7 +146,7 @@ export function saveWorkbook(wb: XLSX.WorkBook, filename: string, opts: { freeze
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 const FROZEN_PANE_XML =
@@ -171,7 +171,7 @@ export function freezeHeaderRow(xlsx: Uint8Array): Uint8Array {
 /**
  * Builds a flat Excel sheet for one level table (SubType, Distributor, Chains, Territory, Brick,
  * Customer): every visible parent row broken down into all of its Items, one row per
- * parent Ã— Item, in the currently selected metric. Triggers a browser download.
+ * parent × Item, in the currently selected metric. Triggers a browser download.
  */
 export function exportLevelTableToExcel({
   level,
@@ -233,7 +233,7 @@ export function exportLevelTableToExcel({
     const grossCy = row.gross ? (metric === 'units' ? row.gross.cyQ : row.gross.cyV) : d.cy;
     const returnsCy = d.cy - grossCy;
     const retPct = returnsRateForMetric(row.sums, row.gross, metric, 'cy');
-    const retPctCell: number | string = retPct !== null ? retPct / 100 : 'â€“';
+    const retPctCell: number | string = retPct !== null ? retPct / 100 : '–';
     return [d.py, d.cy, d.delta, growthVal, contribVal, grossCy, returnsCy, retPctCell, statusVal];
   };
 
@@ -317,7 +317,7 @@ export function exportDefectorWatchlistToExcel({
   const dataRows: (string | number)[][] = [];
 
   for (const c of customers) {
-    const contribVal: number | string = c.contribPp !== null && Number.isFinite(c.contribPp) ? c.contribPp : 'â€“';
+    const contribVal: number | string = c.contribPp !== null && Number.isFinite(c.contribPp) ? c.contribPp : '–';
     if (hasItems) {
       dataRows.push([
         c.row.customerId ?? '',
@@ -332,7 +332,7 @@ export function exportDefectorWatchlistToExcel({
       if (c.items) {
         for (const it of c.items) {
           const itPy = metric === 'units' ? it.sums.pyQ : it.sums.pyV;
-          dataRows.push(['', `  ${it.label}`, '', '', 'Item', it.brand ?? '', itPy, 'â€“']);
+          dataRows.push(['', `  ${it.label}`, '', '', 'Item', it.brand ?? '', itPy, '–']);
         }
       }
     } else {
@@ -394,7 +394,7 @@ function sortRowsByDeltaDesc(rows: GroupRow[], metric: Metric): GroupRow[] {
 
 /**
  * Exports multiple level tables into a single multi-tab Excel workbook, each level in its
- * own worksheet as a flat table (one row per level value Ã— Item, parent columns repeated)
+ * own worksheet as a flat table (one row per level value × Item, parent columns repeated)
  * with side-by-side Units and Value (EGP) columns.
  */
 export function exportAllLevelsToExcel({
@@ -455,7 +455,7 @@ export function exportAllLevelsToExcel({
     const grossCyV = gross ? gross.cyV : sums.cyV;
     const returnsCyV = sums.cyV - grossCyV;
     const retPct = returnsRateForMetric(sums, gross, metric, 'cy');
-    const retPctCell: number | string = retPct !== null ? retPct / 100 : 'â€“';
+    const retPctCell: number | string = retPct !== null ? retPct / 100 : '–';
 
     return [...base, grossCyQ, returnsCyQ, grossCyV, returnsCyV, retPctCell, statusVal];
   };

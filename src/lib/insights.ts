@@ -311,7 +311,8 @@ export function buildWaterfall(
     pp: contributionPp(totalDelta, pyTotal),
   });
 
-  if (typeof console !== 'undefined' && typeof console.assert === 'function') {
+  const isDev = Boolean(import.meta.env?.DEV);
+  if (isDev && typeof console !== 'undefined' && typeof console.assert === 'function') {
     const sumDeltas = steps
       .filter((s) => s.kind !== 'py' && s.kind !== 'cy')
       .reduce((acc, s) => acc + s.delta, 0);

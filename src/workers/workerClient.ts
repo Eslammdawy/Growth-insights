@@ -15,7 +15,7 @@ import { ParseProgress } from '../lib/parse';
 import type { WorkerRequest, WorkerResponse } from './data.worker';
 
 type Pending = {
-  resolve: (val: any) => void;
+  resolve: (val: unknown) => void;
   reject: (err: Error) => void;
   onProgress?: (p: ParseProgress) => void;
 };
@@ -32,6 +32,19 @@ class DataWorkerClient {
   private seq = 1;
   private pending = new Map<number, Pending>();
   private currentAnalyzeId: number | null = null;
+
+  private handleWorkerFailure(message: string): void {
+    const err = new DataError('format', message);
+    for (const p of this.pending.values()) {
+      p.reject(err);
+    }
+    this.pending.clear();
+    this.currentAnalyzeId = null;
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+  }
 
   private ensureWorker(): Worker {
     if (!this.worker) {
@@ -59,15 +72,34 @@ class DataWorkerClient {
           p.reject(new DOMException('Aborted', 'AbortError'));
         }
       };
+      this.worker.onerror = (ev: ErrorEvent) => {
+        this.handleWorkerFailure(ev.message || 'Data worker crashed unexpectedly.');
+      };
+      this.worker.onmessageerror = () => {
+        this.handleWorkerFailure('Failed to deserialize message from data worker.');
+      };
     }
     return this.worker;
+  }
+
+  terminate(): void {
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+    const err = new DOMException('Worker terminated', 'AbortError');
+    for (const p of this.pending.values()) {
+      p.reject(err);
+    }
+    this.pending.clear();
+    this.currentAnalyzeId = null;
   }
 
   private call<T>(req: WorkerPayload, onProgress?: (p: ParseProgress) => void): Promise<T> {
     const w = this.ensureWorker();
     const id = this.seq++;
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, onProgress });
+      this.pending.set(id, { resolve: (val) => resolve(val as T), reject, onProgress });
       w.postMessage({ ...req, id } as WorkerRequest);
     });
   }
@@ -104,7 +136,7 @@ class DataWorkerClient {
       this.pending.set(id, {
         resolve: (val) => {
           if (this.currentAnalyzeId === id) this.currentAnalyzeId = null;
-          resolve(val);
+          resolve(val as AnalysisResult);
         },
         reject: (err) => {
           if (this.currentAnalyzeId === id) this.currentAnalyzeId = null;

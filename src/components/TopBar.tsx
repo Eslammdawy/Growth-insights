@@ -185,7 +185,7 @@ export const TopBar: React.FC = () => {
               className="bg-transparent font-bold text-violet-800 dark:text-violet-300 focus:outline-none"
               title="Prior Year (PY)"
             >
-              {[...new Set([period.cyYear - 1, ...years])].sort().map((y) => (
+              {[...new Set([period.cyYear - 1, ...years])].sort((a, b) => a - b).map((y) => (
                 <option key={y} value={y} className="bg-white dark:bg-slate-900">
                   PY {y}
                 </option>

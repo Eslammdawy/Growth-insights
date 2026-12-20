@@ -49,7 +49,7 @@ export type Level = 'subtype' | 'distributor' | 'chain' | 'territory' | 'brick' 
 export const LEVELS: Level[] = ['subtype', 'distributor', 'chain', 'territory', 'brick', 'customer'];
 /** Display order of the level tables rendered on the dashboard. */
 export const TABLE_LEVELS: Level[] = ['subtype', 'chain', 'territory', 'customer'];
-/** Selectable levels in dashboard charts (GrowthChart, BubbleScatterChart). */
+/** Selectable levels in dashboard charts (GrowthChart). */
 export const CHART_LEVELS: Level[] = ['subtype', 'chain', 'territory', 'brick', 'customer'];
 export const LEVEL_LABEL: Record<Level, string> = {
   subtype: 'SubType',
@@ -344,8 +344,8 @@ export function prepare(ds: Dataset): Prepared {
   for (let i = 0; i < n; i++) {
     const q = q0[i];
     const v = v0[i];
-    qty[i] = q === q ? q : 0;
-    val[i] = v === v ? v : 0;
+    qty[i] = Number.isFinite(q) ? q : 0;
+    val[i] = Number.isFinite(v) ? v : 0;
   }
   const periodMap = new Map<number, number>();
   const periods: number[] = [];
@@ -966,8 +966,11 @@ function buildContext(ds: Dataset, query: AnalysisQuery): QueryContext {
   const byField = new Map<DrillField, string[]>();
   for (const chip of query.drill) byField.set(chip.field, [...(byField.get(chip.field) ?? []), chip.value]);
   for (const [field, values] of byField) {
-    const col = c[DRILL_COL[field]];
-    drillMasks.push([col.codes, mask(col, values)!]);
+    const colKey = DRILL_COL[field];
+    if (!colKey) continue;
+    const col = c[colKey];
+    const m = mask(col, values);
+    if (m) drillMasks.push([col.codes, m]);
   }
 
   const mtMask = mask(c.mainType, query.mainTypes);

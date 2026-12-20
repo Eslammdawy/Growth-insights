@@ -1930,4 +1930,121 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
     expect(julSepIncl.totals.cyV).toBeCloseTo(julRes.totals.cyV + sepRes.totals.cyV, 4);
     expect(julSepExcl.totals).toEqual(julSepIncl.totals);
   });
+
+  it('31. Non-finite Infinity / -Infinity / NaN inputs sanitize to 0 and never poison metrics', () => {
+    const ds = datasetFromRows([
+      {
+        Date: 202507,
+        Line: 'Line A',
+        Brand: 'Brand A',
+        Item: 'Item A',
+        MainType: 'Private',
+        SubType: 'Private',
+        Brick: 'B1',
+        Territory: 'Cairo',
+        Chain: '',
+        CustomerID: 'C1',
+        CustomerName: 'Cust 1',
+        Distributor: 'Dist 1',
+        TransactionType: 'Sales',
+        Quantity: Number.POSITIVE_INFINITY,
+        Value: Number.NEGATIVE_INFINITY,
+      },
+      {
+        Date: 202607,
+        Line: 'Line A',
+        Brand: 'Brand A',
+        Item: 'Item A',
+        MainType: 'Private',
+        SubType: 'Private',
+        Brick: 'B1',
+        Territory: 'Cairo',
+        Chain: '',
+        CustomerID: 'C1',
+        CustomerName: 'Cust 1',
+        Distributor: 'Dist 1',
+        TransactionType: 'Sales',
+        Quantity: 10,
+        Value: 500,
+      },
+      {
+        Date: 202507,
+        Line: 'Line A',
+        Brand: 'Brand A',
+        Item: 'Item A',
+        MainType: 'Private',
+        SubType: 'Private',
+        Brick: 'B1',
+        Territory: 'Cairo',
+        Chain: '',
+        CustomerID: 'C1',
+        CustomerName: 'Cust 1',
+        Distributor: 'Dist 1',
+        TransactionType: 'Sales',
+        Quantity: Number.NaN,
+        Value: Number.NaN,
+      },
+    ]);
+    const meta = buildMeta(ds);
+    const res = analyze(ds, baseQuery({ period: defaultSelection(meta.availability) }));
+    expect(res.totals).toEqual({ pyQ: 0, pyV: 0, cyQ: 10, cyV: 500 });
+    expect(Number.isFinite(res.insights.pvmSummary.totalDeltaV)).toBe(true);
+    expect(res.insights.pvmSummary.newEffect).toBe(500);
+  });
+
+  it('32. Negative-net-sales customer fixture verifies retention identities and documents extreme edge case', () => {
+    const mixed = [
+      { sums: { pyQ: 100, pyV: 10000, cyQ: 120, cyV: 12000 } }, // Growing
+      { sums: { pyQ: 50, pyV: 5000, cyQ: -10, cyV: -1000 } },   // PY > 0, CY < 0 (net returns in CY)
+      { sums: { pyQ: -20, pyV: -2000, cyQ: 30, cyV: 3000 } },   // PY < 0, CY > 0 (net returns in PY)
+      { sums: { pyQ: 0, pyV: 0, cyQ: -5, cyV: -500 } },         // PY = 0, CY < 0 (returns only in CY)
+      { sums: { pyQ: -10, pyV: -1000, cyQ: 0, cyV: 0 } },       // PY < 0, CY = 0 (returns only in PY)
+      { sums: { pyQ: 40, pyV: 4000, cyQ: 0, cyV: 0 } },         // Lost
+      { sums: { pyQ: 0, pyV: 0, cyQ: 25, cyV: 2500 } },         // New
+    ];
+    const ci = computeCustomerInsightsForMetric(mixed, 'value');
+    const tot = deriveRow(sumRows(mixed), 'value');
+    expect(tot.py).toBe(16000);
+    expect(tot.cy).toBe(16000);
+    expect(tot.growth.kind).toBe('pct');
+    const g = (tot.growth as { kind: 'pct'; value: number }).value;
+
+    // Denominator parity: |PY_active| includes all py !== 0 rows (matches numerators)
+    expect(ci.grr).not.toBeNull();
+    expect(ci.grr!).toBeGreaterThanOrEqual(0);
+    expect(ci.grr!).toBeLessThanOrEqual(1);
+    expect((ci.grr ?? 0) + (ci.contractionRate ?? 0) + (ci.churnRate ?? 0)).toBeCloseTo(1, 9);
+    expect((ci.nrr ?? 0) + (ci.newRate ?? 0)).toBeCloseTo(1 + g, 9);
+    expect(ci.retainedDelta + ci.newDelta).toBeCloseTo(tot.delta, 9);
+
+    // Extreme single-customer net-return case (documented README vs code discrepancy; behavior preserved)
+    const extreme = [{ sums: { pyQ: 10, pyV: 1000, cyQ: -20, cyV: -2000 } }];
+    const ciExt = computeCustomerInsightsForMetric(extreme, 'value');
+    expect(ciExt.grr).toBeCloseTo(-2, 9);
+    expect((ciExt.grr ?? 0) + (ciExt.contractionRate ?? 0) + (ciExt.churnRate ?? 0)).toBeCloseTo(1, 9);
+  });
+
+  it('33. Empty-match query returns finite/null values with no NaN or Infinity across engine and insights', () => {
+    const emptyRes = analyze(sampleDs, baseQuery({ brands: ['__NO_SUCH_BRAND__'] }));
+    expect(emptyRes.matchedRows).toBe(0);
+    expect(emptyRes.totals).toEqual({ pyQ: 0, pyV: 0, cyQ: 0, cyV: 0 });
+    expect(emptyRes.customerInsights.nrr).toBeNull();
+    expect(emptyRes.customerInsights.grr).toBeNull();
+    expect(emptyRes.insights.pvmSummary.totalGrowthPp).toBeNull();
+    const hl = buildHeadline('value', emptyRes.totals, null, null, emptyRes.period);
+    expect(hl.kind).toBe('empty');
+    const wf = buildWaterfall([], emptyRes.totals, 'value', emptyRes.period);
+    expect(wf).toHaveLength(2);
+    expect(wf[0].delta).toBe(0);
+    expect(wf[1].delta).toBe(0);
+    const conc = growthConcentration([], 'value');
+    expect(conc.topPosShare1).toBeNull();
+    expect(conc.topNegShare1).toBeNull();
+    expect(conc.dominance).toBe(false);
+    const pvmEmpty = decomposePriceVolume([]);
+    expect(pvmEmpty.volumeEffect).toBe(0);
+    expect(pvmEmpty.priceEffect).toBe(0);
+    expect(pvmEmpty.mixEffect).toBe(0);
+    expect(pvmEmpty.totalGrowthPp).toBeNull();
+  });
 });

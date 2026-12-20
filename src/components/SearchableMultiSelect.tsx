@@ -87,11 +87,19 @@ export const SearchableMultiSelect: React.FC<MultiSelectProps> = ({
   const tone = ACCENT_STYLES[accent];
 
   useEffect(() => {
+    if (!open) return;
     const onClickOutside = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    if (open) document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onClickOutside);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [open]);
 
   const filtered = useMemo(() => {
@@ -109,12 +117,8 @@ export const SearchableMultiSelect: React.FC<MultiSelectProps> = ({
 
   return (
     <div ref={ref} className={`relative min-w-0 ${open ? 'z-50' : 'z-10'}`}>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        aria-label={ariaLabel}
-        className={`flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+      <div
+        className={`flex max-w-full items-center gap-1 rounded-xl border px-2 py-1 text-xs transition-all focus-within:ring-2 focus-within:ring-indigo-500 ${
           selected.length > 0
             ? tone.activeBtn
             : open
@@ -122,40 +126,46 @@ export const SearchableMultiSelect: React.FC<MultiSelectProps> = ({
               : 'border-indigo-200/80 bg-white/85 text-slate-700 hover:border-indigo-300 hover:bg-white dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:border-indigo-500/60'
         }`}
       >
-        <span className="shrink-0 font-medium text-slate-500 dark:text-slate-400">{label}:</span>
-        <span className="min-w-0 max-w-[140px] truncate font-semibold">
-          {selected.length === 0
-            ? `${placeholder} (${(placeholderCount ?? options.length).toLocaleString('en-US')})`
-            : selected.length === 1
-              ? selected[0]
-              : `${selected.length} of ${options.length}`}
-        </span>
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          aria-label={ariaLabel}
+          className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap py-0.5 pl-0.5 text-left focus:outline-none"
+        >
+          <span className="shrink-0 font-medium text-slate-500 dark:text-slate-400">{label}:</span>
+          <span className="min-w-0 max-w-[140px] truncate font-semibold">
+            {selected.length === 0
+              ? `${placeholder} (${(placeholderCount ?? options.length).toLocaleString('en-US')})`
+              : selected.length === 1
+                ? selected[0]
+                : `${selected.length} of ${options.length}`}
+          </span>
+        </button>
         {selected.length > 0 && (
-          <span
-            onClick={(e) => {
-              e.stopPropagation();
-              onChange([]);
-            }}
-            role="button"
-            tabIndex={0}
+          <button
+            type="button"
+            onClick={() => onChange([])}
             aria-label={`Clear ${label} filter`}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.stopPropagation();
-                onChange([]);
-              }
-            }}
-            className="shrink-0 rounded-full p-0.5 hover:bg-indigo-500/20"
+            className="shrink-0 rounded-full p-0.5 hover:bg-indigo-500/20 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           >
             <X className="h-3 w-3" />
-          </span>
+          </button>
         )}
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-150 ${
-            open ? 'rotate-180 text-indigo-600 dark:text-indigo-400' : ''
-          }`}
-        />
-      </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={() => setOpen(!open)}
+          className="shrink-0 pr-0.5 focus:outline-none"
+        >
+          <ChevronDown
+            className={`h-3.5 w-3.5 opacity-70 transition-transform duration-150 ${
+              open ? 'rotate-180 text-indigo-600 dark:text-indigo-400' : ''
+            }`}
+          />
+        </button>
+      </div>
 
       {open && (
         <div className="absolute left-0 top-full z-50 mt-2 w-72 rounded-2xl border border-indigo-200/90 bg-white/95 p-3 shadow-glass-lg ring-1 ring-indigo-500/15 backdrop-blur-2xl dark:border-indigo-500/40 dark:bg-slate-900/95">
