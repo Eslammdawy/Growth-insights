@@ -55,6 +55,8 @@ export interface LoadErrorState {
 /** Item breakdown state of one table row: loaded rows, or loading / error marker. */
 export type ItemsEntry = GroupRow[] | 'loading' | 'error';
 
+let lastSyncedHash: string | null = null;
+
 function syncHashToUrl(st: DashboardState) {
   if (typeof window === 'undefined') return;
   const next = serializeHashState({
@@ -75,6 +77,7 @@ function syncHashToUrl(st: DashboardState) {
     showReturns: st.showReturns,
     heatmapMode: st.heatmapMode,
   });
+  lastSyncedHash = next;
   if (window.location.hash !== next) {
     window.history.replaceState(null, '', next);
   }
@@ -158,6 +161,8 @@ const initialHash = parseHashParams(getHashSnapshot());
 
 /** Incremented on every analysis refresh so stale Item responses are discarded. */
 let analysisVersion = 0;
+/** Incremented on every dataset load so stale load completions/errors are discarded. */
+let loadVersion = 0;
 
 function currentQuery(st: DashboardState): AnalysisQuery {
   return {
@@ -229,14 +234,18 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   theme: getInitialTheme(),
 
   loadSampleData: async () => {
+    if (get().loading) return;
+    const myLoad = ++loadVersion;
     set({ loading: true, error: null, progress: { phase: 'directory', ratio: 0.02, rows: 0 } });
     try {
       const { meta, sourceName } = await workerClient.loadUrl(SAMPLE_DATA_URL, (progress) => {
+        if (myLoad !== loadVersion) return;
         set({ progress });
       });
+      if (myLoad !== loadVersion) return;
       const defPeriod = defaultSelection(meta.availability);
-      const initialHash = parseHashParams(getHashSnapshot());
-      const v = validateHashAgainstMeta(initialHash, meta, defPeriod);
+      const currentHash = parseHashParams(getHashSnapshot());
+      const v = validateHashAgainstMeta(currentHash, meta, defPeriod);
       set({
         meta,
         sourceName,
@@ -262,6 +271,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       syncHashToUrl(get());
       await get().refreshAnalysis();
     } catch (e) {
+      if (myLoad !== loadVersion) return;
       const err = e as { message?: string; kind?: DataErrorKind; details?: string[] };
       set({
         loading: false,
@@ -517,10 +527,12 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     const st = get();
     if (!st.meta) return;
     const hash = hashString ?? getHashSnapshot();
+    if (lastSyncedHash !== null && hash === lastSyncedHash) return;
     const parsed = parseHashParams(hash);
-    const v = validateHashAgainstMeta(parsed, st.meta, st.period);
+    const v = validateHashAgainstMeta(parsed, st.meta, defaultSelection(st.meta.availability));
+    lastSyncedHash = hash;
     set({
-      metric: v.metric ?? st.metric,
+      metric: v.metric ?? 'value',
       line: v.line,
       lines: v.lines,
       period: v.period,
@@ -533,9 +545,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       brands: v.brands,
       items: v.items,
       drill: v.drill,
-      driverLevel: v.driverLevel ?? st.driverLevel,
-      showReturns: v.showReturns ?? st.showReturns,
-      heatmapMode: v.heatmapMode ?? st.heatmapMode,
+      driverLevel: v.driverLevel ?? 'subtype',
+      showReturns: v.showReturns ?? false,
+      heatmapMode: v.heatmapMode ?? 'yoy',
     });
     void get().refreshAnalysis();
   },

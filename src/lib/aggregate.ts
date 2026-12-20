@@ -966,8 +966,11 @@ function buildContext(ds: Dataset, query: AnalysisQuery): QueryContext {
   const byField = new Map<DrillField, string[]>();
   for (const chip of query.drill) byField.set(chip.field, [...(byField.get(chip.field) ?? []), chip.value]);
   for (const [field, values] of byField) {
-    const col = c[DRILL_COL[field]];
-    drillMasks.push([col.codes, mask(col, values)!]);
+    const colKey = DRILL_COL[field];
+    if (!colKey) continue;
+    const col = c[colKey];
+    const m = mask(col, values);
+    if (m) drillMasks.push([col.codes, m]);
   }
 
   const mtMask = mask(c.mainType, query.mainTypes);
