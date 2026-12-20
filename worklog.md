@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-20
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`68/68` across 7 files), `npm run build` (`5.91s`), `npm run check-totals` (`RESULT: PASS (28 checks)`), and live `npm run dev` browser check all pass with zero errors.
+**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`77/77` across 9 files), `npm run build` (`5.63s`), `npm run check-totals` (`RESULT: PASS (28 checks)`), and live `npm run dev` browser check all pass with zero errors.
 
 ---
 
@@ -437,16 +437,31 @@
 - **Verification**: `npm run typecheck` (`0` errors), `npm test` (`68/68` across 7 files), `npm run build` (`5.91s`), read-only `npm run check-totals` (`RESULT: PASS (28 checks)`), and live `npm run dev` browser verification on `http://localhost:5173` (no console errors).
 - **README**: no changes made per user instruction — doc drift and `metrics.ts` vs README discrepancies listed in the audit report.
 
+### 1.41 Audit Follow-Ups: Cleanup, Hygiene, Refactor & Docs Sync (2026-12-20)
+- **Dependency Cleanup (`package.json`, `package-lock.json`, commit `40844f3`)**:
+  - Uninstalled unused runtime dependency `@tanstack/react-table` and ran non-breaking `npm audit fix` (resolving `semver`; 6 dev-only `vite`/`vitest` advisories deferred to a separate major-upgrade PR).
+- **Dead Code Removal (commit `df555ab`)**:
+  - Deleted orphaned `src/components/BubbleScatterChart.tsx` and `src/components/CyTreemap.tsx`.
+  - Removed unused `heatmapMode` / `hmm` state from `src/lib/hashState.ts` and `src/store/useDashboardStore.ts`, updated comment in `src/lib/aggregate.ts`, and pruned unused helper exports from `src/lib/palette.ts` (keeping `SHARED_PALETTE`).
+- **Hygiene & Safety (commit `ac772d0`)**:
+  - Added `.env` / `.env.*` (except `.env.example`) to `.gitignore`, guarded `console.assert` in `src/lib/insights.ts` behind `import.meta.env?.DEV`, and replaced the stale `Q3-2026.xlsx` fallback path in `scripts/make-fixture.ts` with `DEFAULT_INPUTS[1]`.
+- **Helper Deduplication & Component Split (commit `379f55b`)**:
+  - Exported `round0` from `src/lib/format.ts` (reused in `src/lib/kpi.ts`), extracted `isReturnsRateElevated` in `src/lib/kpi.ts` (reused in `src/components/GrowthDrivers.tsx`), and extracted `LevelTableRow` plus table sort/row helpers into `src/components/LevelTableRow.tsx` (re-exported from `src/components/LevelTable.tsx`).
+- **Unit Test Expansion (commit `dcd776b`)**:
+  - Added `src/workers/workerClient.test.ts` (5 tests: streaming progress, superseded cancel, `onerror` recovery, `onmessageerror`, `terminate`) and `src/lib/periods.test.ts` (4 tests: availability sanitization, `CY ∪ PY` subsets, cascading quarter/month pruning, LFL & non-consecutive label resolution).
+- **Documentation Sync (`README.md`, `worklog.md`)**:
+  - Updated `README.md` to document actual `!isZero`/`|PY|` retention & segment rules, `avgPerActive` definition, Emerald/Rose palette, flat database-style Excel export, active chart/lazy-load list, comma-safe URL hash params (without `hmm`), and `77 tests across 9 files`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
-- **Automated Tests (`npm test`)**: Passed (`68/68` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/kpi.test.ts` (9 tests), `src/lib/hashState.test.ts` (4 tests), `src/lib/exportExcel.test.ts` (7 tests), `scripts/convert.test.ts` (4 tests), `scripts/totals-check.test.ts` (3 tests), and `src/lib/acceptance.test.ts` (33 tests)).
-- **Production Build (`npm run build`)**: Passed cleanly in `5.91s` with zero new runtime dependencies. `public/data/sales.json.gz` and `dist/data/sales.json.gz` are `7.67 MiB` (`8,040,214 bytes`).
+- **Automated Tests (`npm test`)**: Passed (`77/77` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/kpi.test.ts` (9 tests), `src/workers/workerClient.test.ts` (5 tests), `src/lib/hashState.test.ts` (4 tests), `src/lib/periods.test.ts` (4 tests), `src/lib/exportExcel.test.ts` (7 tests), `scripts/convert.test.ts` (4 tests), `scripts/totals-check.test.ts` (3 tests), and `src/lib/acceptance.test.ts` (33 tests)).
+- **Production Build (`npm run build`)**: Passed cleanly in `5.63s` with zero new runtime dependencies (`@tanstack/react-table` removed). `public/data/sales.json.gz` and `dist/data/sales.json.gz` are `7.67 MiB` (`8,040,214 bytes`).
 - **Live Totals Check (`npm run check-totals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,282,054` rows] and LFL-on [`1,190,279` rows] scenarios). Lazy-loaded chunk sizes:
   - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip)
-  - `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip)
-  - `CustomerDynamics-*.js`: `24.71 kB` (`6.39 kB` gzip)
+  - `GrowthDrivers-*.js`: `18.48 kB` (`5.24 kB` gzip)
+  - `CustomerDynamics-*.js`: `24.72 kB` (`6.39 kB` gzip)
   - `MonthChart-*.js`: `40.19 kB` (`10.40 kB` gzip)
   - `data.worker-*.js`: `43.50 kB`

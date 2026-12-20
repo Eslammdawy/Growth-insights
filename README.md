@@ -46,17 +46,18 @@ The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG 
   - **Top-$N$ Negative Share**: $\frac{\sum_{i=1}^{N} |\Delta_i^-|}{\sum_{\Delta_i < 0} |\Delta_i|}$ across rows with $\Delta_i < 0$.
   - **Dominance Flag**: Raised when $\frac{\max_i(\Delta_i^+)}{\sum_{\Delta_i > 0} \Delta_i} > 0.5$.
 - **Customer Lifecycle Segments & Retention Metrics (`src/lib/metrics.ts`)**:
-  - **Segments** (`GROWTH_BAND = 0.05`):
-    - `New`: $\text{PY} = 0 \land \text{CY} > 0$
-    - `Lost`: $\text{PY} > 0 \land \text{CY} = 0$
-    - `Growing (>+5%)`: $\text{PY} > 0 \land \text{CY} > 0 \land \frac{\text{CY} - \text{PY}}{\text{PY}} > +5\%$
-    - `Declining (<-5%)`: $\text{PY} > 0 \land \text{CY} > 0 \land \frac{\text{CY} - \text{PY}}{\text{PY}} < -5\%$
-    - `Stable (±5%)`: $\text{PY} > 0 \land \text{CY} > 0 \land \left|\frac{\text{CY} - \text{PY}}{\text{PY}}\right| \le 5\%$
-  - **Retention & Cohort Ratios** (with $\text{PY}_{\text{active}} = \sum_{\text{PY}_i > 0} \text{PY}_i$):
-    - **Net Retention (NRR)**: $\frac{\sum_{\text{PY}_i > 0 \land \text{CY}_i > 0} \text{CY}_i}{|\text{PY}_{\text{active}}|}$
-    - **Gross Retention (GRR)**: $\frac{\sum_{\text{PY}_i > 0 \land \text{CY}_i > 0} \min(\text{CY}_i, \text{PY}_i)}{|\text{PY}_{\text{active}}|} \in [0, 1]$
-    - **Lost Churn Rate**: $\frac{\sum_{\text{Lost}} \text{PY}_i}{|\text{PY}_{\text{active}}|}$ and **Contraction Rate**: $\frac{\sum_{\text{Retained, }\Delta_i < 0} |\Delta_i|}{|\text{PY}_{\text{active}}|}$ (satisfying $\text{GRR} + \text{Contraction Rate} + \text{Churn Rate} = 1$)
-    - **New-Business Rate**: $\frac{\sum_{\text{New}} \text{CY}_i}{|\text{PY}_{\text{active}}|}$ (satisfying $\text{NRR} + \text{New-Business Rate} = 1 + g$)
+  - **Segments** (`GROWTH_BAND = 0.05`, evaluated using `!isZero` and `|PY|` so every non-zero customer is partitioned cleanly):
+    - `New`: $\text{PY} = 0 \land \text{CY} \neq 0$
+    - `Lost`: $\text{PY} \neq 0 \land \text{CY} = 0$
+    - `Growing (>+5%)`: $\text{PY} \neq 0 \land \text{CY} \neq 0 \land \frac{\text{CY} - \text{PY}}{|\text{PY}|} > +5\%$
+    - `Declining (<-5%)`: $\text{PY} \neq 0 \land \text{CY} \neq 0 \land \frac{\text{CY} - \text{PY}}{|\text{PY}|} < -5\%$
+    - `Stable (±5%)`: $\text{PY} \neq 0 \land \text{CY} \neq 0 \land \left|\frac{\text{CY} - \text{PY}}{|\text{PY}|}\right| \le 5\%$ (including $0 \rightarrow 0$)
+  - **Active Customers & Avg / Active**: `Active Customers` counts strictly positive net accounts ($\text{Count}(\text{CY} > 0)$ / $\text{Count}(\text{PY} > 0)$); `Avg / Active` divides total net sales (all rows, including negative-net-return accounts) by that active count.
+  - **Retention & Cohort Ratios** (using all non-zero accounts with $\text{PY}_{\text{active}} = \sum_{\text{PY}_i \neq 0} \text{PY}_i$, so inclusion rules match between numerators and denominator):
+    - **Net Retention (NRR)**: $\frac{\sum_{\text{PY}_i \neq 0 \land \text{CY}_i \neq 0} \text{CY}_i}{|\text{PY}_{\text{active}}|}$
+    - **Gross Retention (GRR)**: $\frac{\sum_{\text{PY}_i \neq 0 \land \text{CY}_i \neq 0} \min(\text{CY}_i, \text{PY}_i)}{|\text{PY}_{\text{active}}|}$ (in $[0, 1]$ for positive-net cohorts; can fall below `0` on isolated negative-net-sales slices where net returns exceed sales)
+    - **Lost Churn Rate**: $\frac{\sum_{\text{Lost}} \text{PY}_i}{|\text{PY}_{\text{active}}|}$ and **Contraction Rate**: $\frac{\sum_{\text{Retained, }\Delta_i < 0} |\Delta_i|}{|\text{PY}_{\text{active}}|}$ (satisfying $\text{GRR} + \text{Contraction Rate} + \text{Churn Rate} = 1$ when $\text{PY}_{\text{active}} > 0$)
+    - **New-Business Rate**: $\frac{\sum_{\text{New}} \text{CY}_i}{|\text{PY}_{\text{active}}|}$ (satisfying $\text{NRR} + \text{New-Business Rate} = 1 + g$ when $\text{PY}_{\text{active}} > 0$)
 - **KPI Cards (`src/components/KpiCards.tsx`, `src/lib/kpi.ts`)**:
   - Displays 5 auto-fit KPI cards side-by-side in a single horizontal row (`grid-cols-5`), each with an interactive `KpiInfoTooltip` (`i` formula popover):
     1. **Current Period**: CY total, Prior Period figure, conditional **Portfolio Share** pill (when `Line` / `Brand` / `Product` filters are active), and the **companion metric** (`Units` ↔ `Value` with YoY %).
@@ -83,7 +84,7 @@ The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG 
 
 ## Growth Drivers, Customer Dynamics & Visual Insights
 
-Every visual on the dashboard includes: (1) an `sr-only` text summary alternative (`GrowthDrivers`, `BubbleScatterChart`, `CyTreemap`, and `CustomerDynamics` also include an interactive **Chart / Table** toggle button), (2) full **dark-mode** support, (3) formatted tooltips via [`src/lib/format.ts`](src/lib/format.ts), and (4) a meaningful **empty state** with a filter reset button.
+Every visual on the dashboard includes: (1) an `sr-only` text summary alternative (`GrowthDrivers` also includes an interactive **Chart / Table** toggle button), (2) full **dark-mode** support, (3) formatted tooltips via [`src/lib/format.ts`](src/lib/format.ts), and (4) a meaningful **empty state** with a filter reset button.
 
 1. **Growth Drivers — Contribution Bridge & Narrative (`src/components/GrowthDrivers.tsx`, `#section-drivers`)**:
    - Deterministic plain-English headline banner (`buildHeadline`) covering 6 portfolio edge cases, accompanied by concentration chips (`Top 5` share of gains & `Top 1` detractor share of decline), a single-entity dominance warning badge (`>50%` of positive growth), and a metric-synced portfolio Returns Rate chip (`Returns rate %` vs `PY %`, highlighted when elevated `> 1.25×` PY and `≥ 1%`).
@@ -93,12 +94,8 @@ Every visual on the dashboard includes: (1) an `sr-only` text summary alternativ
    - Displays a compact single-row header with the subtitle moved to a title tooltip and inline per-month `YoY %` pills, and keeps compact outside-end `PY`/`CY` bar value labels visible for up to 6 active months.
 3. **Top-10 Growth Leaders / Decliners (`src/components/GrowthChart.tsx`)**:
    - Sits directly alongside Monthly Trend (`lg:col-span-5`) as a chart-only horizontal bar chart locked to **`YoY Δ`** ranking across any selectable level (`SubType`, `Chains`, `Territory`, `Brick`, `Customer`).
-   - Uses tightened horizontal margins and Y-axis width (`115px`) to fit the narrower 5/12 column while keeping outside-end `YoY %` labels plus a bracketed 0-decimal bold blue **CY Share** of the filtered total (metric-synced: Units or Value), opposite-side label placement for declining bars, full hover tooltips, and colors from the shared Okabe-Ito palette (`src/lib/palette.ts`).
-4. **Bubble Scatter (`src/components/BubbleScatterChart.tsx`)**:
-   - Plots `x = PY`, `y = YoY %`, `size = CY`, and `color = status` (`Growing`, `Declining`, `New`, `Lost`, `Flat`) across `SubType`, `Chains`, `Territory`, `Brick`, or `Customer`. Clicking any bubble adds a cross-filter drill chip.
-5. **CY Value Treemap Colored by Growth (`src/components/CyTreemap.tsx`)**:
-   - Recharts `Treemap` where tile area is proportional to `CY Value` and tile fill reflects `YoY Value Growth %` via `treemapFillColor` from the shared palette (`src/lib/palette.ts`). Clicking any tile adds a drill chip.
-6. **Customer Dynamics — Retention, Cohort Bridge & Defector Watchlist (`src/components/CustomerDynamics.tsx`, `#section-customer-dynamics`)**:
+   - Uses tightened horizontal margins and Y-axis width (`115px`) to fit the narrower 5/12 column while keeping outside-end `YoY %` labels plus a bracketed 0-decimal bold blue **CY Share** of the filtered total (metric-synced: Units or Value), opposite-side label placement for declining bars, full hover tooltips, and colors from the shared Emerald / Rose palette (`src/lib/palette.ts`).
+4. **Customer Dynamics — Retention, Cohort Bridge & Defector Watchlist (`src/components/CustomerDynamics.tsx`, `#section-customer-dynamics`)**:
    - **Local SubType Checkbox Filter**: An Excel-style checkbox dropdown (`src/components/CheckboxMultiSelect.tsx`, with customer counts per SubType) in the section header starts with all SubTypes **checked by default**, narrowing Customer Dynamics only by each customer's **primary** SubType. Its options come from the customers already shown (respecting the global Guide Report filters) and preserve exclude/include intent when global filters change. Includes a per-row **Only** shortcut, local draft-empty handling when unchecking all items, and a smart `Excluding SubType: ...` / `Filtered by SubType: ...` banner notice with a single **Show all SubTypes** reset.
    - **4-Card Retention KPI Strip**: `Active Customers`, `Avg / Active (Value / Units)`, `Retained Growth Share`, and `New Customer Growth Share`. Every card includes an interactive **`KpiInfoTooltip`** (`i` icon popover) explaining its plain-English business meaning and exact calculation formula.
    - **Clickable 5-Segment Lifecycle Table**: Breaks down `New`, `Growing (>+5%)`, `Stable (±5%)`, `Declining (<-5%)`, and `Lost` customer cohorts with `PY`, `CY`, `YoY Δ`, `YoY %`, and `Contrib. %`. Clicking any row filters the Customer table below and smooth-scrolls to `#table-customer`.
@@ -116,7 +113,7 @@ Four dedicated stacked tables are rendered on the main dashboard page (`src/comp
 4. **Customer Level (`customer`)**: Shows `Customer Name`, `Brick (CY)`, and `SubType` (`+N` badges for historical values); click any customer row to expand its **Item** breakdown.
 
 Each level table includes:
-- **Export to Excel (`src/lib/exportExcel.ts`)**: One-click `.xlsx` export button in the table header (accessible even when collapsed) that exports visible rows, any expanded `Chain` and `Item` child rows, formatted numbers/percentages, `Contrib. %`, and optional `CY Gross` / `CY Returns` / `Returns %` columns (`Export All Levels` in the Jump Bar exports all 4 stacked levels as separate tabs).
+- **Export to Excel (`src/lib/exportExcel.ts`)**: One-click `.xlsx` export button in the table header (accessible even when collapsed) that exports a flat database-style sheet (one row per visible `level × Item` with repeated parent columns, frozen header row, Excel AutoFilter, no parent subtotal or Total row), raw numeric precision with 0-decimal percentage display formats, `Contrib. %`, and optional `CY Gross` / `CY Returns` / `Returns %` columns (`Export All Levels` in the Jump Bar exports all 4 stacked levels as separate tabs with side-by-side Units and Value columns).
 - **Keyboard accessibility**: real `<button aria-expanded aria-controls>` chevron toggle, `aria-sort` on sortable headers, and `aria-rowcount`/`aria-rowindex`.
 - **Search with `useDeferredValue`**: instant typing responsiveness without blocking table filtering.
 - **Growth status filter** (`All`, `Growing`, `Declining`, `New`, `Lost`, plus `Stable (±5%)` on the Customer table).
@@ -134,13 +131,13 @@ Each level table includes:
 
 1. **Granular Selectors (`useShallow`)**: Isolated Zustand store subscriptions prevent table re-renders when typing in the search boxes, switching chart levels, or switching driver levels.
 2. **Concurrent Transitions (`useTransition`)**: Filter, period, and view switches are scheduled as low-priority transitions, keeping the user interface completely responsive.
-3. **Code-Splitting & Lazy Loading**: All chart and analytical sections (`GrowthDrivers`, `MonthChart`, `GrowthChart`, `BubbleScatterChart`, `CyTreemap`, `CustomerDynamics`) are lazily loaded with `Suspense` skeletons and isolated by an `ErrorBoundary`.
+3. **Code-Splitting & Lazy Loading**: All chart and analytical sections (`GrowthDrivers`, `MonthChart`, `GrowthChart`, `CustomerDynamics`) are lazily loaded with `Suspense` skeletons and isolated by an `ErrorBoundary`.
 4. **URL Hash Synchronization (`useSyncExternalStore`)**:
-   - Automatically synchronizes filter and view parameters in the URL hash (`metric`, `line`, `year`, `q`, `excludeQ`, `m`, `excludeM`, `lfl`, `brands`, `items`, `mainTypes`, `subTypes`, `distributors`, `excludeDistributors`, `territories`, `txTypes`, `drill`, plus optional `dlv`, `ret`, and `hmm`).
+   - Automatically synchronizes filter and view parameters in the URL hash (`metric`, `line`, `year`, `q`, `excludeQ`, `m`, `excludeM`, `lfl`, `brands`, `items`, `mainTypes`, `subTypes`, `distributors`, `excludeDistributors`, `territories`, `txTypes`, `drill`, plus optional `dlv` and `ret`), using backwards-compatible escaped comma encoding (`encodeListParam` / `decodeListParam`) so names with commas or special characters round-trip losslessly.
    - Uses `useSyncExternalStore` for browser navigation (Back/Forward) and validates all URL parameters against dataset metadata on load.
-5. **Color-Blind-Safe Theming (`src/lib/palette.ts`)**:
-   - Okabe-Ito inspired `up` (`#0072B2`) and `down` (`#D55E00`) palette defined centrally in `tailwind.config.js` and exposed via CSS variables (`--color-up`, `--color-up-light`, `--color-up-vivid`, `--color-down`, `--color-down-light`, `--color-down-vivid`).
-   - Shared helper functions in `src/lib/palette.ts` drive consistent status colors, diverging contribution bars, and treemap tile fills across light and dark modes.
+5. **Emerald / Rose Growth Palette (`src/lib/palette.ts`)**:
+   - High-contrast `up` (`#059669`) and `down` (`#E11D48`) palette defined centrally in `tailwind.config.js` and exposed via CSS variables (`--color-up`, `--color-up-light`, `--color-up-vivid`, `--color-down`, `--color-down-light`, `--color-down-vivid`).
+   - Exposed via `SHARED_PALETTE` in `src/lib/palette.ts` for consistent growth colors across charts in light and dark modes.
 
 ## Customer Identity, SubType/Chain Normalization & CY Brick / Territory Attribution
 
@@ -169,7 +166,7 @@ npm install          # Install dependencies
 npm run convert      # Stream-convert Py 2025 + Cy 2026 .xlsx workbooks -> public/data/sales.json.gz (includes totals check)
 npm run check-totals # Re-parse source workbooks and reconcile Source -> JSON -> dashboard level totals
 npm run dev          # Start Vite dev server
-npm run test         # Run Vitest unit, acceptance & export test suite (60 tests across 6 files)
+npm run test         # Run Vitest unit, acceptance & export test suite (77 tests across 9 files)
 npm run typecheck    # Run TypeScript compiler check (tsc --noEmit)
 npm run build        # Typecheck and build production bundle to dist/
 ```
