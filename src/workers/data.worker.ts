@@ -39,6 +39,8 @@ export type WorkerResponse =
 
 let currentDataset: Dataset | null = null;
 const cancelledIds = new Set<number>();
+const activeIds = new Set<number>();
+let highestSeenId = 0;
 
 async function decompressBytes(buf: ArrayBuffer, onProgress?: (p: ParseProgress) => void): Promise<string> {
   const bytes = new Uint8Array(buf);
@@ -92,9 +94,13 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
   const send = (res: WorkerResponse) => self.postMessage(res);
 
   if (msg.type === 'cancel') {
-    cancelledIds.add(msg.targetId);
+    if (msg.targetId > highestSeenId || activeIds.has(msg.targetId)) {
+      cancelledIds.add(msg.targetId);
+    }
     return;
   }
+
+  if (msg.id > highestSeenId) highestSeenId = msg.id;
 
   if (cancelledIds.has(msg.id)) {
     cancelledIds.delete(msg.id);
@@ -102,6 +108,7 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
     return;
   }
 
+  activeIds.add(msg.id);
   try {
     if (msg.type === 'load-url') {
       send({ id: msg.id, type: 'progress', progress: { phase: 'directory', ratio: 0.05, rows: 0 } });
@@ -190,5 +197,8 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
         message: err instanceof Error ? err.message : String(err),
       });
     }
+  } finally {
+    activeIds.delete(msg.id);
+    cancelledIds.delete(msg.id);
   }
 };
