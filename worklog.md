@@ -1,8 +1,8 @@
 # Worklog & Application Status (`worklog.md`)
 
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-20
 **Application**: Sales Growth Analyzer
-**Status**: Healthy — `tsc --noEmit`, Vitest (`60/60`), `npm run build` (`5.45s`), and `npm run convert` (`RESULT: PASS (28 checks)`) all pass with zero errors.
+**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`68/68` across 7 files), `npm run build` (`5.91s`), `npm run check-totals` (`RESULT: PASS (28 checks)`), and live `npm run dev` browser check all pass with zero errors.
 
 ---
 
@@ -421,16 +421,32 @@
   - README: no changes needed.
 - **Files Touched**: `AGENTS.md`, `worklog.md`.
 
+### 1.40 Codebase Health Audit & Stability Fixes (2026-12-20)
+- **Branch**: `fix/codebase-audit` (small focused commits; `main` untouched; `package.json`, `package-lock.json`, and `README.md` left untouched per audit ground rules).
+- **Excel Export Mojibake & Blob Lifecycle (`src/lib/exportExcel.ts`, `src/lib/exportExcel.test.ts`, commit `0cdd7ab`)**:
+  - Replaced all 6 mojibake `'â€“'` cell values (and corrupted JSDoc symbols) with clean en-dash `'–'`, deferred `URL.revokeObjectURL` by `1000ms` so large downloads are not cancelled early, and added a regression test.
+- **Web Worker Resilience & Leak Fix (`src/workers/workerClient.ts`, `src/workers/data.worker.ts`, commit `50dda7a`)**:
+  - Replaced `resolve: (val: any) => void` with `unknown`, added `onerror` / `onmessageerror` failure handlers and `terminate()` to reject pending calls and reset the worker cleanly, and tracked `activeIds` / `highestSeenId` in `data.worker.ts` so `cancelledIds` cannot leak unboundedly.
+- **URL Hash Encoding, Validation & Sync Races (`src/lib/hashState.ts`, `src/lib/hashState.test.ts`, `src/lib/aggregate.ts`, `src/store/useDashboardStore.ts`, commit `1c243ce`)**:
+  - Added backwards-compatible escaped comma list encoding (`encodeListParam` / `decodeListParam`), strict integer parsing, deduplicated `txTypes`, removed invalid `'Customer'` from `VALID_DRILL_FIELDS` (with defensive guard in `buildContext`), capped drill chips at 20, validated drill fields against metadata, prevented duplicate `loadSampleData()` / `syncFromHash()` runs via `loadVersion` and `lastSyncedHash`, and reset omitted params against `defaultSelection`.
+- **Non-Finite Sanitization & Metric Edge-Case Tests (`src/lib/columnar.ts`, `src/lib/aggregate.ts`, `src/lib/acceptance.test.ts`, commit `a6a6903`)**:
+  - Sanitized `Infinity` / `-Infinity` / `NaN` numeric inputs to `0` in `prepare()` and flagged non-finite numeric values in `parseNumber()`.
+  - Added tests for non-finite inputs, negative-net-sales customer retention identities (preserving existing `py !== 0` / `cy !== 0` behavior without altering numbers), and empty-match queries.
+- **React Side Effects, Sort Stability & Accessibility (`src/components/LevelTable.tsx`, `src/components/CustomerDynamics.tsx`, `src/components/GrowthDrivers.tsx`, `src/components/MonthChart.tsx`, `src/components/CheckboxMultiSelect.tsx`, `src/components/SearchableMultiSelect.tsx`, `src/components/TopBar.tsx`, commit `66031eb`)**:
+  - Moved `fetchItems` calls out of `setState` updaters and gated re-fetches to active slice IDs; stabilized `sortList` with `NaN` handling and label tie-breaking; enabled negative chart domains in `GrowthDrivers` and `MonthChart`; fixed numeric year sorting in `TopBar`; removed nested interactive `<span role="button">` inside `<button>` in both multi-select dropdowns and added `Escape` close to `SearchableMultiSelect`; added keyboard `Enter`/`Space` handling and valid ARIA attributes on `CustomerDynamics` segment rows; fixed dangling/collapsed `aria-controls` attributes.
+- **Verification**: `npm run typecheck` (`0` errors), `npm test` (`68/68` across 7 files), `npm run build` (`5.91s`), read-only `npm run check-totals` (`RESULT: PASS (28 checks)`), and live `npm run dev` browser verification on `http://localhost:5173` (no console errors).
+- **README**: no changes made per user instruction — doc drift and `metrics.ts` vs README discrepancies listed in the audit report.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
-- **Automated Tests (`npm test`)**: Passed (`60/60` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/kpi.test.ts` (9 tests), `src/lib/exportExcel.test.ts` (6 tests), `scripts/convert.test.ts` (4 tests), `scripts/totals-check.test.ts` (3 tests), and `src/lib/acceptance.test.ts` (30 tests)).
-- **Production Build (`npm run build`)**: Passed cleanly in `5.45s` with zero new runtime dependencies. `public/data/sales.json.gz` and `dist/data/sales.json.gz` are `7.67 MiB` (`8,040,214 bytes`).
-- **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,282,054` rows] and LFL-on [`1,190,279` rows] scenarios). Lazy-loaded chunk sizes:
+- **Automated Tests (`npm test`)**: Passed (`68/68` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/kpi.test.ts` (9 tests), `src/lib/hashState.test.ts` (4 tests), `src/lib/exportExcel.test.ts` (7 tests), `scripts/convert.test.ts` (4 tests), `scripts/totals-check.test.ts` (3 tests), and `src/lib/acceptance.test.ts` (33 tests)).
+- **Production Build (`npm run build`)**: Passed cleanly in `5.91s` with zero new runtime dependencies. `public/data/sales.json.gz` and `dist/data/sales.json.gz` are `7.67 MiB` (`8,040,214 bytes`).
+- **Live Totals Check (`npm run check-totals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,282,054` rows] and LFL-on [`1,190,279` rows] scenarios). Lazy-loaded chunk sizes:
   - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip)
-  - `GrowthDrivers-*.js`: `18.48 kB` (`5.25 kB` gzip)
-  - `CustomerDynamics-*.js`: `24.44 kB` (`6.28 kB` gzip)
-  - `MonthChart-*.js`: `40.15 kB` (`10.39 kB` gzip)
-  - `data.worker-*.js`: `43.29 kB`
+  - `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip)
+  - `CustomerDynamics-*.js`: `24.71 kB` (`6.39 kB` gzip)
+  - `MonthChart-*.js`: `40.19 kB` (`10.40 kB` gzip)
+  - `data.worker-*.js`: `43.50 kB`
