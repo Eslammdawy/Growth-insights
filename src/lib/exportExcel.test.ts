@@ -44,7 +44,7 @@ describe('exportLevelTableToExcel', () => {
           itemRow('cust-1|A', 'Item A', 'Brand A', { pyQ: 50, pyV: 30000, cyQ: 50, cyV: 35000 }),
           itemRow('cust-1|B', 'Item B', 'Brand B', { pyQ: 50, pyV: 30000, cyQ: 70, cyV: 55000 }),
         ],
-        // cust-2 has no item breakdown â†’ emitted once with blank Item / Brand
+        // cust-2 has no item breakdown → emitted once with blank Item / Brand
       };
 
       exportLevelTableToExcel({
@@ -74,7 +74,7 @@ describe('exportLevelTableToExcel', () => {
         'Contrib. %',
         'Status',
       ]);
-      // Items sorted by Î” desc within the customer (Item B +25000 before Item A +5000)
+      // Items sorted by Δ desc within the customer (Item B +25000 before Item A +5000)
       expect(data[1].slice(0, 6)).toEqual(['C001', 'Customer Alpha', 'Downtown', 'Chain', 'Item B', 'Brand B']);
       expect(data[1][8]).toBe(25000);
       expect(data[1][9]).toBeCloseTo(25000 / 30000, 5); // raw precision preserved
@@ -450,7 +450,7 @@ describe('exportLevelTableToExcel', () => {
         'Returns %',
         'Status',
       ]);
-      // Item A row (Private Ã— Item A): gross CY 120 u / 14000 EGP vs net 110 u / 12000 EGP
+      // Item A row (Private × Item A): gross CY 120 u / 14000 EGP vs net 110 u / 12000 EGP
       expect(subRetData[1].slice(13, 17)).toEqual([120, -10, 14000, -2000]);
       expect(subRetData[1][17]).toBeCloseTo(2000 / 14000, 5);
       expect(subRetData[1][18]).toBe('Growing');
@@ -459,8 +459,8 @@ describe('exportLevelTableToExcel', () => {
       expect(retCalls[0][1]['L2']?.z).toBe('+0%;-0%;0%');
       expect(retCalls[0][1]['M2']?.z).toBe('+0"%";-0"%";0"%"');
       expect(retCalls[0][1]['R2']?.z).toBe('0%');
-      // Item B has no gross breakdown â†’ gross falls back to net, Returns % 'â€“'
-      expect(subRetData[2].slice(13)).toEqual([40, 0, 6000, 0, 'â€“', 'Growing']);
+      // Item B has no gross breakdown → gross falls back to net, Returns % '–'
+      expect(subRetData[2].slice(13)).toEqual([40, 0, 6000, 0, '–', 'Growing']);
     } finally {
       appendSheetSpy.mockRestore();
     }
@@ -506,6 +506,40 @@ describe('exportLevelTableToExcel', () => {
       expect(dataUnits[0]).toContain('CY Returns [Units]');
       expect(dataUnits[1]).toEqual(['Alex', 'Item U', 'Brand U', 100, 80, -20, -0.2, -20, 100, -20, 0.2, 'Declining']);
       expect(wsUnits['K2']?.z).toBe('0%');
+    } finally {
+      appendSheetSpy.mockRestore();
+    }
+  });
+
+  it('emits clean en-dash (–) and never mojibake for missing growth, contrib, and returns cells', () => {
+    const appendSheetSpy = vi.spyOn(XLSX.utils, 'book_append_sheet');
+    try {
+      exportLevelTableToExcel({
+        level: 'territory',
+        label: 'Territory',
+        rows: [
+          {
+            id: 'terr-empty',
+            field: 'Territory',
+            value: 'Empty',
+            label: 'Empty',
+            sums: { pyQ: 0, pyV: 0, cyQ: 0, cyV: 0 },
+            rowCount: 1,
+          },
+        ],
+        itemsByRow: {},
+        period: { pyLabel: 'Q3-2025', cyLabel: 'Q3-2026' },
+        metric: 'value',
+        portfolioTotals: { pyQ: 0, pyV: 0, cyQ: 0, cyV: 0 },
+        showReturns: true,
+      });
+
+      const [, ws] = appendSheetSpy.mock.calls[appendSheetSpy.mock.calls.length - 1];
+      const data = XLSX.utils.sheet_to_json(ws, { header: 1 }) as (string | number)[][];
+      expect(data[1][6]).toBe('–');
+      expect(data[1][7]).toBe('–');
+      expect(data[1][10]).toBe('–');
+      expect(JSON.stringify(data[1])).not.toContain('â€“');
     } finally {
       appendSheetSpy.mockRestore();
     }
