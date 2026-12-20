@@ -161,7 +161,11 @@ function sortList<T extends { row: GroupRow; d: DerivedRow }>(
     const va = sortValue(a, id, totalPy, metric);
     const vb = sortValue(b, id, totalPy, metric);
     if (typeof va === 'string' || typeof vb === 'string') return dir * String(va).localeCompare(String(vb));
-    return va === vb ? 0 : va > vb ? dir : -dir;
+    const na = Number.isNaN(va);
+    const nb = Number.isNaN(vb);
+    if (na || nb) return na && nb ? a.row.label.localeCompare(b.row.label) : na ? 1 : -1;
+    if (va === vb) return a.row.label.localeCompare(b.row.label);
+    return va > vb ? dir : -dir;
   });
 }
 
@@ -266,7 +270,6 @@ export const LevelTableRow = React.memo<LevelTableRowProps>(function LevelTableR
                   onToggle(r.id, fr.target);
                 }}
                 aria-expanded={itemsOpen}
-                aria-controls={`items-${r.id}`}
                 aria-label={`${itemsOpen ? 'Hide' : 'Show'} items of ${r.label}`}
                 className="rounded-md p-0.5 text-indigo-500 hover:bg-indigo-500/15 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
@@ -294,7 +297,6 @@ export const LevelTableRow = React.memo<LevelTableRowProps>(function LevelTableR
                   onToggle(r.id + CHAINS_SUFFIX);
                 }}
                 aria-expanded={chainsOpen}
-                aria-controls={`chains-${r.id}`}
                 title={`${chainsOpen ? 'Hide' : 'Show'} chain breakdown`}
                 className={`ml-1 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-all ${
                   chainsOpen
@@ -523,30 +525,41 @@ export const LevelTable: React.FC<LevelTableProps> = ({ level }) => {
   const portfolioReturnsRatePct =
     bothTxTypes && totals && grossTotals ? returnsRateForMetric(totals, grossTotals, metric, 'cy') : null;
 
-  // Re-fetch item breakdowns of expanded rows after the analysis was refreshed (filters changed).
+  // Re-fetch item breakdowns of expanded rows that exist in the current slice after analysis refreshes.
+  const activeRowIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const r of rowList) {
+      ids.add(r.id);
+      if (r.children) {
+        for (const ch of r.children) ids.add(ch.id);
+      }
+    }
+    return ids;
+  }, [rowList]);
+
   useEffect(() => {
     for (const key of expanded) {
       if (key.endsWith(CHAINS_SUFFIX)) continue;
+      if (!activeRowIds.has(key)) continue;
       const t = targets.current.get(key);
       if (t && itemsByRow[key] === undefined) void fetchItems(key, t);
     }
-  }, [expanded, itemsByRow, fetchItems]);
+  }, [expanded, activeRowIds, itemsByRow, fetchItems]);
 
   const toggle = useCallback((key: string, target?: ItemTarget) => {
+    if (target) {
+      targets.current.set(key, target);
+    }
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(key)) {
         next.delete(key);
       } else {
         next.add(key);
-        if (target) {
-          targets.current.set(key, target);
-          void fetchItems(key, target);
-        }
       }
       return next;
     });
-  }, [fetchItems]);
+  }, []);
 
   const handleFilter = useCallback(
     (r: GroupRow) => {

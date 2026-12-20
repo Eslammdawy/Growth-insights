@@ -93,36 +93,39 @@ export const CustomerDynamics: React.FC = () => {
     }))
   );
 
-  // Re-fetch expanded defector items when analysis refreshes
+  const customerRows = result?.levels.customer ?? [];
+
+  // Re-fetch expanded defector items when analysis refreshes (only for rows present in current slice)
+  const activeCustomerIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const r of customerRows) ids.add(r.id);
+    return ids;
+  }, [customerRows]);
+
   useEffect(() => {
     for (const key of expandedDefectors) {
+      if (!activeCustomerIds.has(key)) continue;
       const t = targets.current.get(key);
       if (t && itemsByRow[key] === undefined) {
         void fetchItems(key, t);
       }
     }
-  }, [expandedDefectors, itemsByRow, fetchItems]);
+  }, [expandedDefectors, activeCustomerIds, itemsByRow, fetchItems]);
 
-  const toggleDefector = useCallback(
-    (row: GroupRow) => {
-      const key = row.id;
-      const target: ItemTarget = { level: 'customer', value: row.value };
-      setExpandedDefectors((prev) => {
-        const next = new Set(prev);
-        if (next.has(key)) {
-          next.delete(key);
-        } else {
-          next.add(key);
-          targets.current.set(key, target);
-          void fetchItems(key, target);
-        }
-        return next;
-      });
-    },
-    [fetchItems]
-  );
-
-  const customerRows = result?.levels.customer ?? [];
+  const toggleDefector = useCallback((row: GroupRow) => {
+    const key = row.id;
+    const target: ItemTarget = { level: 'customer', value: row.value };
+    targets.current.set(key, target);
+    setExpandedDefectors((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }, []);
 
   /** Customer counts per primary SubType (respects the global filters already applied to the result). */
   const subTypeCounts = useMemo(() => {
@@ -258,7 +261,7 @@ export const CustomerDynamics: React.FC = () => {
             type="button"
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
-            aria-controls="customer-dynamics-body"
+            aria-controls={open ? 'customer-dynamics-body' : undefined}
             title={open ? 'Collapse Customer Dynamics' : 'Expand Customer Dynamics'}
             className="rounded-lg p-1 text-fuchsia-600 hover:bg-fuchsia-500/15 dark:text-fuchsia-300 dark:hover:bg-slate-800"
           >
@@ -586,10 +589,17 @@ export const CustomerDynamics: React.FC = () => {
                           return (
                             <tr
                               key={seg}
+                              tabIndex={0}
                               onClick={() => handleSegmentClick(seg)}
-                              aria-selected={isSelected}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleSegmentClick(seg);
+                                }
+                              }}
+                              aria-current={isSelected ? 'true' : undefined}
                               title={`Click to filter Customer table by ${CUSTOMER_SEGMENT_LABEL[seg]}`}
-                              className={`cursor-pointer transition-colors ${
+                              className={`cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-fuchsia-500 ${
                                 isSelected
                                   ? 'bg-fuchsia-500/15 font-semibold dark:bg-fuchsia-500/25'
                                   : 'hover:bg-indigo-500/10 dark:hover:bg-indigo-500/15'

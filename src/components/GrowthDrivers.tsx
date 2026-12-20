@@ -182,7 +182,7 @@ export const GrowthDrivers: React.FC = () => {
             type="button"
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
-            aria-controls="drivers-body"
+            aria-controls={open ? 'drivers-body' : undefined}
             title={open ? 'Collapse Growth Drivers' : 'Expand Growth Drivers'}
             className="rounded-lg p-1 text-indigo-600 hover:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-slate-800"
           >
@@ -436,7 +436,7 @@ export const GrowthDrivers: React.FC = () => {
                       axisLine={{ stroke: gridColor }}
                       tickLine={false}
                       domain={[
-                        0,
+                        (dataMin: number) => (dataMin < 0 ? dataMin * 1.12 : 0),
                         (dataMax: number) => (dataMax > 0 ? dataMax * 1.12 : 1),
                       ]}
                     />
