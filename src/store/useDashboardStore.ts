@@ -37,7 +37,6 @@ import {
 } from '../lib/periods';
 import { workerClient } from '../workers/workerClient';
 import {
-  HeatmapMode,
   parseHashParams,
   validateHashAgainstMeta,
   serializeHashState,
@@ -75,7 +74,6 @@ function syncHashToUrl(st: DashboardState) {
     drill: st.drill,
     driverLevel: st.driverLevel,
     showReturns: st.showReturns,
-    heatmapMode: st.heatmapMode,
   });
   lastSyncedHash = next;
   if (window.location.hash !== next) {
@@ -121,7 +119,6 @@ export interface DashboardState {
   chartLevel: Level;
   driverLevel: InsightLevel;
   showReturns: boolean;
-  heatmapMode: HeatmapMode;
   customerStatusFilter: StatusFilter;
   theme: 'light' | 'dark';
 
@@ -151,7 +148,6 @@ export interface DashboardState {
   setChartLevel: (l: Level) => void;
   setDriverLevel: (l: InsightLevel) => void;
   setShowReturns: (show: boolean) => void;
-  setHeatmapMode: (m: HeatmapMode) => void;
   setCustomerStatusFilter: (s: StatusFilter) => void;
   toggleTheme: () => void;
   syncFromHash: (hashString?: string) => void;
@@ -229,7 +225,6 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   chartLevel: 'subtype',
   driverLevel: initialHash.driverLevel ?? 'subtype',
   showReturns: initialHash.showReturns ?? false,
-  heatmapMode: initialHash.heatmapMode ?? 'yoy',
   customerStatusFilter: 'all',
   theme: getInitialTheme(),
 
@@ -264,7 +259,6 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
         drill: v.drill,
         driverLevel: v.driverLevel ?? get().driverLevel,
         showReturns: v.showReturns ?? get().showReturns,
-        heatmapMode: v.heatmapMode ?? get().heatmapMode,
         loading: false,
         progress: null,
       });
@@ -511,10 +505,6 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     set({ showReturns });
     syncHashToUrl(get());
   },
-  setHeatmapMode: (heatmapMode) => {
-    set({ heatmapMode });
-    syncHashToUrl(get());
-  },
   setCustomerStatusFilter: (customerStatusFilter) => set({ customerStatusFilter }),
 
   toggleTheme: () => {
@@ -547,7 +537,6 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       drill: v.drill,
       driverLevel: v.driverLevel ?? 'subtype',
       showReturns: v.showReturns ?? false,
-      heatmapMode: v.heatmapMode ?? 'yoy',
     });
     void get().refreshAnalysis();
   },

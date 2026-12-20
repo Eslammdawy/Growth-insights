@@ -49,7 +49,7 @@ export type Level = 'subtype' | 'distributor' | 'chain' | 'territory' | 'brick' 
 export const LEVELS: Level[] = ['subtype', 'distributor', 'chain', 'territory', 'brick', 'customer'];
 /** Display order of the level tables rendered on the dashboard. */
 export const TABLE_LEVELS: Level[] = ['subtype', 'chain', 'territory', 'customer'];
-/** Selectable levels in dashboard charts (GrowthChart, BubbleScatterChart). */
+/** Selectable levels in dashboard charts (GrowthChart). */
 export const CHART_LEVELS: Level[] = ['subtype', 'chain', 'territory', 'brick', 'customer'];
 export const LEVEL_LABEL: Record<Level, string> = {
   subtype: 'SubType',

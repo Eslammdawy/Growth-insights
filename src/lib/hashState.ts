@@ -18,7 +18,6 @@ import {
   quarterLabel,
 } from './periods';
 
-export type HeatmapMode = 'yoy' | 'pp';
 const VALID_DRIVER_LEVELS: readonly InsightLevel[] = ['subtype', 'chain', 'territory', 'item'];
 const VALID_DRILL_FIELDS = new Set<DrillField>([
   'SubType',
@@ -96,7 +95,6 @@ export interface ParsedHashState {
   drill?: DrillChip[];
   driverLevel?: InsightLevel;
   showReturns?: boolean;
-  heatmapMode?: HeatmapMode;
 }
 
 export function parseHashParams(hashString: string): ParsedHashState {
@@ -268,11 +266,6 @@ export function parseHashParams(hashString: string): ParsedHashState {
     out.showReturns = ret === '1' || ret === 'true';
   }
 
-  if (params.has('hmm')) {
-    const hmm = params.get('hmm');
-    if (hmm === 'yoy' || hmm === 'pp') out.heatmapMode = hmm;
-  }
-
   return out;
 }
 
@@ -296,7 +289,6 @@ export function validateHashAgainstMeta(
   drill: DrillChip[];
   driverLevel?: InsightLevel;
   showReturns?: boolean;
-  heatmapMode?: HeatmapMode;
 } {
   const rawLines = parsed.lines ?? (parsed.line ? [parsed.line] : []);
   const lines = rawLines.filter((l) => meta.lines.includes(l));
@@ -426,7 +418,6 @@ export function validateHashAgainstMeta(
     drill,
     driverLevel: parsed.driverLevel,
     showReturns: parsed.showReturns,
-    heatmapMode: parsed.heatmapMode,
   };
 }
 
@@ -446,7 +437,6 @@ export function serializeHashState(state: {
   drill: DrillChip[];
   driverLevel?: InsightLevel;
   showReturns?: boolean;
-  heatmapMode?: HeatmapMode;
 }): string {
   const params = new URLSearchParams();
   if (state.metric) params.set('metric', state.metric);
@@ -509,9 +499,6 @@ export function serializeHashState(state: {
   }
   if (state.showReturns) {
     params.set('ret', '1');
-  }
-  if (state.heatmapMode && state.heatmapMode !== 'yoy') {
-    params.set('hmm', state.heatmapMode);
   }
   return '#' + params.toString();
 }
