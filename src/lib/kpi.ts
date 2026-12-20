@@ -3,6 +3,7 @@
  * All percentage rounding aligns with `round0` in `format.ts` (0 decimals, symmetric half-up).
  */
 import type { MonthPoint } from './aggregate';
+import { round0 } from './format';
 import {
   Growth,
   Metric,
@@ -14,10 +15,9 @@ import {
   shareOfTotal,
 } from './metrics';
 
-function round0(x: number): number {
-  const c = Object.is(x, -0) || Math.abs(x) < 1e-9 ? 0 : x;
-  const r = Math.sign(c) * Math.round(Math.abs(c));
-  return Object.is(r, -0) || r === 0 ? 0 : r;
+/** Returns true when CY returns rate exceeds 1.25× PY rate and is at least 1%. */
+export function isReturnsRateElevated(cyRatePct: number | null, pyRatePct: number | null): boolean {
+  return cyRatePct !== null && pyRatePct !== null && cyRatePct > pyRatePct * 1.25 && cyRatePct >= 1;
 }
 
 export interface PortfolioShareSummary {
@@ -171,11 +171,7 @@ export function computeReturnsSummary(
   const cyReturnsAbs = Math.max(0, cyGross - cyNet);
   const pyReturnsAbs = Math.max(0, pyGross - pyNet);
   const deltaPp = cyRatePct !== null && pyRatePct !== null ? cyRatePct - pyRatePct : null;
-  const elevated =
-    cyRatePct !== null &&
-    pyRatePct !== null &&
-    cyRatePct > pyRatePct * 1.25 &&
-    cyRatePct >= 1;
+  const elevated = isReturnsRateElevated(cyRatePct, pyRatePct);
 
   return {
     available: true,

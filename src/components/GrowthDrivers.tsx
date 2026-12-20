@@ -36,6 +36,7 @@ import {
   rankDrivers,
 } from '../lib/insights';
 import { METRIC_LABEL, deriveRow, isZero, returnsRateForMetric } from '../lib/metrics';
+import { isReturnsRateElevated } from '../lib/kpi';
 import { SHARED_PALETTE } from '../lib/palette';
 import { useDashboardStore } from '../store/useDashboardStore';
 
@@ -143,11 +144,7 @@ export const GrowthDrivers: React.FC = () => {
     bothTxTypesIncluded && result.grossTotals
       ? returnsRateForMetric(result.totals, result.grossTotals, metric, 'py')
       : null;
-  const returnsRateElevated =
-    cyReturnsRatePct !== null &&
-    pyReturnsRatePct !== null &&
-    cyReturnsRatePct > pyReturnsRatePct * 1.25 &&
-    cyReturnsRatePct >= 1;
+  const returnsRateElevated = isReturnsRateElevated(cyReturnsRatePct, pyReturnsRatePct);
 
   const getStepFill = (step: WaterfallStep) => {
     switch (step.kind) {
