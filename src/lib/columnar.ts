@@ -60,7 +60,7 @@ export function normalizeText(v: unknown): string {
 
 export function parseNumber(v: unknown): number {
   if (v === null || v === undefined) return 0;
-  if (typeof v === 'number') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
   const s = String(v).trim();
   if (s === '') return 0;
   const n = Number(s);

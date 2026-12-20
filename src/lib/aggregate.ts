@@ -344,8 +344,8 @@ export function prepare(ds: Dataset): Prepared {
   for (let i = 0; i < n; i++) {
     const q = q0[i];
     const v = v0[i];
-    qty[i] = q === q ? q : 0;
-    val[i] = v === v ? v : 0;
+    qty[i] = Number.isFinite(q) ? q : 0;
+    val[i] = Number.isFinite(v) ? v : 0;
   }
   const periodMap = new Map<number, number>();
   const periods: number[] = [];
