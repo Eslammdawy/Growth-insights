@@ -1,0 +1,557 @@
+/**
+ * Pure domain helpers for the interactive Sales Map:
+ * - Brick reconciliation (`mapped + unmapped === Report KPIs`)
+ * - Square-root proportional bubble scaling (area ∝ value) & size legend stops
+ * - Color-blind-safe YoY & CY visual encodings (with outline + glyph badges for New / Lost / Neg)
+ * - Exact cluster metrics (sum CY & sum PY, then compute YoY % — never average percentages)
+ * - Screen-pixel click-to-spiderfy geometry for overlapping bricks
+ * - Brand rollup (from Item breakdown) and UTF-8 CSV export
+ */
+import type { Feature, FeatureCollection, Point } from 'geojson';
+import type { GroupRow } from './aggregate';
+import { BrickGeo, BricksCatalog, buildBrickLookup, coordKeyOf, normalizeBrickKey } from './bricks';
+import { GROWTH_BAND } from './config';
+import { fmtGrowth } from './format';
+import {
+  Growth,
+  GrowthStatus,
+  Metric,
+  MetricCells,
+  Sums,
+  addSums,
+  emptySums,
+  growth,
+  metricCells,
+  metricPair,
+} from './metrics';
+
+export type MapMode = 'yoy' | 'cy';
+export type YoySegment = 'new' | 'lost' | 'growing' | 'declining' | 'stable';
+
+export const MIN_BUBBLE_RADIUS = 5;
+export const MAX_BUBBLE_RADIUS = 28;
+
+export const CY_POS_RAMP = ['#38bdf8', '#0284c7', '#2563eb', '#4338ca', '#312e81'] as const;
+
+export interface MappedBrickPoint {
+  key: string;
+  row: GroupRow;
+  geo: BrickGeo;
+  py: number;
+  cy: number;
+  delta: number;
+  growth: Growth;
+  status: GrowthStatus;
+  yoySegment: YoySegment;
+}
+
+export interface GeoFilter {
+  regions?: string[];
+  govs?: string[];
+}
+
+export interface ReconciledMapData {
+  allMapped: MappedBrickPoint[];
+  mapped: MappedBrickPoint[];
+  unmapped: GroupRow[];
+  allMappedSums: Sums;
+  mappedSums: Sums;
+  unmappedSums: Sums;
+  /** Always equals `allMappedSums + unmappedSums` (must reconcile to `result.totals`). */
+  reconciledTotalSums: Sums;
+  geoFilterActive: boolean;
+}
+
+export function classifyYoySegment(py: number, cy: number): YoySegment {
+  const g = growth(py, cy);
+  if (g.kind === 'new') return 'new';
+  if (g.kind === 'lost') return 'lost';
+  if (g.kind === 'none') return 'stable';
+  if (g.value > GROWTH_BAND) return 'growing';
+  if (g.value < -GROWTH_BAND) return 'declining';
+  return 'stable';
+}
+
+export function reconcileBricks(
+  brickRows: GroupRow[],
+  catalog: BricksCatalog,
+  metric: Metric,
+  geoFilter?: GeoFilter,
+): ReconciledMapData {
+  const lookup = buildBrickLookup(catalog);
+  const allMapped: MappedBrickPoint[] = [];
+  const unmapped: GroupRow[] = [];
+  const allMappedSums = emptySums();
+  const unmappedSums = emptySums();
+
+  for (const row of brickRows) {
+    const key = normalizeBrickKey(row.value);
+    const geo = key ? lookup.get(key) : undefined;
+    if (geo) {
+      const cells = metricCells(row.sums, metric);
+      allMapped.push({
+        key,
+        row,
+        geo,
+        py: cells.py,
+        cy: cells.cy,
+        delta: cells.delta,
+        growth: cells.growth,
+        status: cells.status,
+        yoySegment: classifyYoySegment(cells.py, cells.cy),
+      });
+      addSums(allMappedSums, row.sums);
+    } else {
+      unmapped.push(row);
+      addSums(unmappedSums, row.sums);
+    }
+  }
+
+  const reconciledTotalSums = addSums(addSums(emptySums(), allMappedSums), unmappedSums);
+
+  const regionSet =
+    geoFilter?.regions && geoFilter.regions.length > 0 ? new Set(geoFilter.regions) : null;
+  const govSet =
+    geoFilter?.govs && geoFilter.govs.length > 0 ? new Set(geoFilter.govs) : null;
+  const geoFilterActive = Boolean(regionSet || govSet);
+
+  const mapped = geoFilterActive
+    ? allMapped.filter(
+        (p) =>
+          (!regionSet || regionSet.has(p.geo.region)) &&
+          (!govSet || govSet.has(p.geo.gov)),
+      )
+    : allMapped;
+
+  const mappedSums = geoFilterActive ? emptySums() : { ...allMappedSums };
+  if (geoFilterActive) {
+    for (const p of mapped) addSums(mappedSums, p.row.sums);
+  }
+
+  return {
+    allMapped,
+    mapped,
+    unmapped,
+    allMappedSums,
+    mappedSums,
+    unmappedSums,
+    reconciledTotalSums,
+    geoFilterActive,
+  };
+}
+
+/**
+ * Square-root radius scaling so circle AREA (πr²) is proportional to magnitude.
+ */
+export function computeSqrtRadius(
+  absVal: number,
+  maxAbs: number,
+  minR: number = MIN_BUBBLE_RADIUS,
+  maxR: number = MAX_BUBBLE_RADIUS,
+): number {
+  if (!Number.isFinite(absVal) || !Number.isFinite(maxAbs) || maxAbs <= 0 || absVal <= 0) {
+    return minR;
+  }
+  const ratio = Math.min(1, absVal / maxAbs);
+  return minR + (maxR - minR) * Math.sqrt(ratio);
+}
+
+function roundNiceValue(n: number): number {
+  if (n <= 0 || !Number.isFinite(n)) return 0;
+  const exp = Math.floor(Math.log10(n));
+  const base = Math.pow(10, exp);
+  const f = n / base;
+  const niceF = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  return niceF * base;
+}
+
+/** Three reference circles for the proportional size legend. */
+export function computeSizeLegendStops(
+  maxAbs: number,
+  minR: number = MIN_BUBBLE_RADIUS,
+  maxR: number = MAX_BUBBLE_RADIUS,
+): { value: number; radius: number }[] {
+  if (!Number.isFinite(maxAbs) || maxAbs <= 0) return [];
+  const rawStops = [maxAbs * 0.08, maxAbs * 0.35, maxAbs];
+  const stops = rawStops.map((val, idx) => {
+    const v = idx === rawStops.length - 1 ? maxAbs : Math.min(maxAbs, roundNiceValue(val));
+    return {
+      value: v,
+      radius: computeSqrtRadius(v, maxAbs, minR, maxR),
+    };
+  });
+  // Deduplicate if dataset range is very tiny
+  const deduped: { value: number; radius: number }[] = [];
+  for (const s of stops) {
+    if (s.value > 0 && (deduped.length === 0 || s.value > deduped[deduped.length - 1].value * 1.05)) {
+      deduped.push(s);
+    }
+  }
+  return deduped;
+}
+
+export interface BubbleVisual {
+  fillColor: string;
+  fillOpacity: number;
+  strokeColor: string;
+  strokeWidth: number;
+  badge: string;
+  badgeColor: string;
+}
+
+export function getBubbleVisual(
+  point: Pick<MappedBrickPoint, 'cy' | 'py' | 'yoySegment'>,
+  mode: MapMode,
+  maxPosCy: number,
+  isDark: boolean,
+): BubbleVisual {
+  if (mode === 'cy') {
+    if (point.cy > 0) {
+      const t = maxPosCy > 0 ? Math.sqrt(Math.min(1, point.cy / maxPosCy)) : 0.5;
+      const idx = Math.min(CY_POS_RAMP.length - 1, Math.floor(t * CY_POS_RAMP.length));
+      return {
+        fillColor: CY_POS_RAMP[idx],
+        fillOpacity: 0.85,
+        strokeColor: isDark ? '#0f172a' : '#ffffff',
+        strokeWidth: 1.5,
+        badge: '',
+        badgeColor: '#ffffff',
+      };
+    }
+    if (point.cy < 0) {
+      return {
+        fillColor: '#ef4444',
+        fillOpacity: 0.9,
+        strokeColor: '#991b1b',
+        strokeWidth: 2.5,
+        badge: '−',
+        badgeColor: '#ffffff',
+      };
+    }
+    return {
+      fillColor: '#94a3b8',
+      fillOpacity: 0.8,
+      strokeColor: '#475569',
+      strokeWidth: 1.5,
+      badge: '',
+      badgeColor: '#ffffff',
+    };
+  }
+
+  // YoY Growth mode: Emerald/Rose/Slate with distinct outline & glyph badges for New and Lost
+  switch (point.yoySegment) {
+    case 'new':
+      return {
+        fillColor: '#10b981',
+        fillOpacity: 0.92,
+        strokeColor: '#f59e0b',
+        strokeWidth: 3,
+        badge: '+',
+        badgeColor: '#ffffff',
+      };
+    case 'lost':
+      return {
+        fillColor: isDark ? '#4c0519' : '#fff1f2',
+        fillOpacity: 0.95,
+        strokeColor: '#e11d48',
+        strokeWidth: 3,
+        badge: '×',
+        badgeColor: isDark ? '#fda4af' : '#be123c',
+      };
+    case 'growing':
+      return {
+        fillColor: '#059669',
+        fillOpacity: 0.86,
+        strokeColor: isDark ? '#0f172a' : '#ffffff',
+        strokeWidth: 1.5,
+        badge: '',
+        badgeColor: '#ffffff',
+      };
+    case 'declining':
+      return {
+        fillColor: '#e11d48',
+        fillOpacity: 0.86,
+        strokeColor: isDark ? '#0f172a' : '#ffffff',
+        strokeWidth: 1.5,
+        badge: '',
+        badgeColor: '#ffffff',
+      };
+    default:
+      return {
+        fillColor: '#64748b',
+        fillOpacity: 0.82,
+        strokeColor: isDark ? '#0f172a' : '#ffffff',
+        strokeWidth: 1.5,
+        badge: '',
+        badgeColor: '#ffffff',
+      };
+  }
+}
+
+export interface ClusterMetrics {
+  py: number;
+  cy: number;
+  delta: number;
+  growth: Growth;
+}
+
+/**
+ * Exact cluster YoY computation: sums CY and PY first, then computes YoY %.
+ * Never averages individual brick percentages.
+ */
+export function computeClusterMetrics(sumPy: number, sumCy: number): ClusterMetrics {
+  return {
+    py: sumPy,
+    cy: sumCy,
+    delta: sumCy - sumPy,
+    growth: growth(sumPy, sumCy),
+  };
+}
+
+export interface MapBubbleProperties {
+  key: string;
+  name: string;
+  value: string;
+  territory: string;
+  region: string;
+  gov: string;
+  coLocated: boolean;
+  coordKey: string;
+  cy: number;
+  py: number;
+  delta: number;
+  cyV: number;
+  pyV: number;
+  cyQ: number;
+  pyQ: number;
+  sizeMetric: number;
+  radius: number;
+  fillColor: string;
+  fillOpacity: number;
+  strokeColor: string;
+  strokeWidth: number;
+  badge: string;
+  badgeColor: string;
+  yoySegment: YoySegment;
+  sortKey: number;
+}
+
+export interface MapHeatProperties {
+  weight: number;
+}
+
+export interface MapFeatureCollections {
+  bubbleFC: FeatureCollection<Point, MapBubbleProperties>;
+  heatFC: FeatureCollection<Point, MapHeatProperties>;
+  maxSizeMetric: number;
+  maxPosCy: number;
+}
+
+export function buildMapFeatureCollections(
+  points: MappedBrickPoint[],
+  mode: MapMode,
+  isDark: boolean,
+): MapFeatureCollections {
+  let maxSizeMetric = 0;
+  let maxPosCy = 0;
+  let maxAbsDelta = 0;
+
+  for (const p of points) {
+    if (p.cy > maxPosCy) maxPosCy = p.cy;
+    const absDelta = Math.abs(p.delta);
+    if (absDelta > maxAbsDelta) maxAbsDelta = absDelta;
+    const sizeVal = mode === 'yoy' ? absDelta : Math.abs(p.cy);
+    if (sizeVal > maxSizeMetric) maxSizeMetric = sizeVal;
+  }
+
+  const bubbleFeatures: Feature<Point, MapBubbleProperties>[] = [];
+  const heatFeatures: Feature<Point, MapHeatProperties>[] = [];
+
+  for (const p of points) {
+    const sizeMetric = mode === 'yoy' ? Math.abs(p.delta) : Math.abs(p.cy);
+    const radius = computeSqrtRadius(sizeMetric, maxSizeMetric);
+    const visual = getBubbleVisual(p, mode, maxPosCy, isDark);
+
+    bubbleFeatures.push({
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [p.geo.lon, p.geo.lat],
+      },
+      properties: {
+        key: p.key,
+        name: p.geo.name,
+        value: p.row.value,
+        territory: p.geo.territory,
+        region: p.geo.region,
+        gov: p.geo.gov,
+        coLocated: Boolean(p.geo.coLocated),
+        coordKey: coordKeyOf(p.geo.lat, p.geo.lon),
+        cy: p.cy,
+        py: p.py,
+        delta: p.delta,
+        cyV: p.row.sums.cyV,
+        pyV: p.row.sums.pyV,
+        cyQ: p.row.sums.cyQ,
+        pyQ: p.row.sums.pyQ,
+        sizeMetric,
+        radius,
+        fillColor: visual.fillColor,
+        fillOpacity: visual.fillOpacity,
+        strokeColor: visual.strokeColor,
+        strokeWidth: visual.strokeWidth,
+        badge: visual.badge,
+        badgeColor: visual.badgeColor,
+        yoySegment: p.yoySegment,
+        sortKey: -sizeMetric,
+      },
+    });
+
+    if (mode === 'cy') {
+      if (p.cy > 0 && maxPosCy > 0) {
+        heatFeatures.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [p.geo.lon, p.geo.lat] },
+          properties: { weight: Math.max(0.15, Math.sqrt(p.cy / maxPosCy)) },
+        });
+      }
+    } else if (maxAbsDelta > 0 && Math.abs(p.delta) > 0) {
+      heatFeatures.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [p.geo.lon, p.geo.lat] },
+        properties: { weight: Math.max(0.15, Math.sqrt(Math.abs(p.delta) / maxAbsDelta)) },
+      });
+    }
+  }
+
+  return {
+    bubbleFC: { type: 'FeatureCollection', features: bubbleFeatures },
+    heatFC: { type: 'FeatureCollection', features: heatFeatures },
+    maxSizeMetric,
+    maxPosCy,
+  };
+}
+
+/**
+ * Evenly spaced screen-pixel offsets for click-to-spiderfy on overlapping pins.
+ */
+export function computeSpiderfyOffsets(
+  count: number,
+  radiusPx?: number,
+): { dx: number; dy: number }[] {
+  if (count <= 0) return [];
+  if (count === 1) return [{ dx: 0, dy: 0 }];
+  const r = radiusPx ?? Math.max(36, 22 + count * 8);
+  const out: { dx: number; dy: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const angle = -Math.PI / 2 + (2 * Math.PI * i) / count;
+    out.push({
+      dx: r * Math.cos(angle),
+      dy: r * Math.sin(angle),
+    });
+  }
+  return out;
+}
+
+export interface BrandRollupRow {
+  brand: string;
+  sums: Sums;
+  cells: MetricCells;
+}
+
+export function groupItemsByBrand(
+  itemRows: readonly GroupRow[],
+  metric: Metric,
+  mode: MapMode,
+): BrandRollupRow[] {
+  const byBrand = new Map<string, Sums>();
+  for (const r of itemRows) {
+    const brand = r.brand?.trim() || 'Unknown';
+    let s = byBrand.get(brand);
+    if (!s) {
+      s = emptySums();
+      byBrand.set(brand, s);
+    }
+    addSums(s, r.sums);
+  }
+  const rows: BrandRollupRow[] = [];
+  for (const [brand, sums] of byBrand.entries()) {
+    rows.push({
+      brand,
+      sums,
+      cells: metricCells(sums, metric),
+    });
+  }
+  rows.sort((a, b) =>
+    mode === 'yoy'
+      ? Math.abs(b.cells.delta) - Math.abs(a.cells.delta)
+      : Math.abs(b.cells.cy) - Math.abs(a.cells.cy),
+  );
+  return rows;
+}
+
+function csvCell(v: unknown): string {
+  const s = String(v ?? '');
+  if (/[",\r\n]/.test(s)) {
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  return s;
+}
+
+export function buildFilteredBricksCsv(
+  points: readonly MappedBrickPoint[],
+  mode: MapMode,
+  metric: Metric,
+): string {
+  const header = [
+    'Brick',
+    'Territory',
+    'Governorate',
+    'Region',
+    'Latitude',
+    'Longitude',
+    'Approximate Location',
+    'PY Value',
+    'CY Value',
+    'YoY Delta Value',
+    'YoY % Value',
+    'PY Units',
+    'CY Units',
+    'YoY Delta Units',
+    'YoY % Units',
+  ];
+
+  const sorted = [...points].sort((a, b) => {
+    const pa = metricPair(a.row.sums, metric);
+    const pb = metricPair(b.row.sums, metric);
+    return mode === 'yoy' ? (pb.cy - pb.py) - (pa.cy - pa.py) : pb.cy - pa.cy;
+  });
+
+  const lines = [header.map(csvCell).join(',')];
+  for (const p of sorted) {
+    const valCells = metricCells(p.row.sums, 'value');
+    const unitCells = metricCells(p.row.sums, 'units');
+    lines.push(
+      [
+        p.geo.name,
+        p.geo.territory,
+        p.geo.gov,
+        p.geo.region,
+        p.geo.lat,
+        p.geo.lon,
+        p.geo.coLocated ? 'Yes (shared pin)' : 'No',
+        Number(valCells.py.toFixed(2)),
+        Number(valCells.cy.toFixed(2)),
+        Number(valCells.delta.toFixed(2)),
+        fmtGrowth(valCells.growth),
+        Number(unitCells.py.toFixed(2)),
+        Number(unitCells.cy.toFixed(2)),
+        Number(unitCells.delta.toFixed(2)),
+        fmtGrowth(unitCells.growth),
+      ]
+        .map(csvCell)
+        .join(','),
+    );
+  }
+  return '\uFEFF' + lines.join('\r\n');
+}

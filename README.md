@@ -159,14 +159,24 @@ export const EXPANDABLE_SUBTYPES: readonly string[] = ['Chain'];
 
 Any row under an expandable `SubType` whose `Chain` is empty/null is grouped into `(Unassigned / Independent)` so that child rows always sum exactly to the parent `SubType` row. Named chains are also displayed directly in the dedicated **Chains Level** table.
 
+## Interactive Vector Sales Map (`?view=map`)
+
+Click **"See in Maps"** in the top header (`src/components/TopBar.tsx`) to open `./?view=map#<current-filters>&theme=<theme>` in a new browser tab. The map is code-split via `React.lazy()` so the main dashboard pays zero bundle overhead.
+
+- **Data & Reconciliation**: Reuses the Web Worker and cached `public/data/sales.json.gz` paired with `public/data/bricks.json` (generated from `../bricks_mapped.xlsx` by `npm run convert-bricks` and automatically during `npm run convert`). Mapped + unmapped bricks reconcile identically to the Growth Report KPIs, with an inline notice whenever unmapped bricks are present.
+- **Modes & Visuals**: Defaults to **YoY Growth** (Emerald/Rose/Slate with distinct `+` amber-ringed **New** and `×` hollow-ringed **Lost** markers for color-blind accessibility) with a toggle to **CY Sales** (blue sequential ramp + `−` red Net Negative badge). Bubbles use **square-root scaling** (area ∝ magnitude) with a 3-circle proportional legend; **Clusters** sum CY and PY first and display weighted YoY % (never averaged percentages). Overlapping pins (`coLocated`) keep exact true coordinates and spread on click (**spiderfy**) with an `Approx. location` badge.
+- **Controls & Popups**: Full multi-select filter parity (`CY/PY`, `Quarters`, `Months`, `Line → Brand → Product`, `SubType`, `Distributor` exclusions, `DrillChips`) plus cascading `Region → Governorate` filters, brick search autocomplete, Top-10 leaderboard, UTF-8 CSV export, responsive desktop side panel / mobile bottom sheet, and click popups with `Brands | Items` tabs + **"Open in Growth Report ↗"**.
+- **Basemaps & Environment**: Uses MapLibre GL JS v5 with self-hosted `@mapbox/mapbox-gl-rtl-text@0.3.0` (`public/map/mapbox-gl-rtl-text.js`, lazy-loaded from `document.baseURI`) and CARTO hosted vector styles (`Light`, `Street`, `Dark`). **CARTO requires an API key** — set `VITE_CARTO_API_KEY` in `app/.env.local` (or your host's env vars; see `app/.env.example`, never commit `.env.local`).
+
 ## Scripts
 
 ```bash
-npm install          # Install dependencies
-npm run convert      # Stream-convert Py 2025 + Cy 2026 .xlsx workbooks -> public/data/sales.json.gz (includes totals check)
-npm run check-totals # Re-parse source workbooks and reconcile Source -> JSON -> dashboard level totals
-npm run dev          # Start Vite dev server
-npm run test         # Run Vitest unit, acceptance & export test suite (77 tests across 9 files)
-npm run typecheck    # Run TypeScript compiler check (tsc --noEmit)
-npm run build        # Typecheck and build production bundle to dist/
+npm install            # Install dependencies
+npm run convert        # Stream-convert Py 2025 + Cy 2026 .xlsx -> sales.json.gz (+ bricks.json & totals check)
+npm run convert-bricks # Convert ../bricks_mapped.xlsx -> public/data/bricks.json
+npm run check-totals   # Re-parse source workbooks and reconcile Source -> JSON -> dashboard level totals
+npm run dev            # Start Vite dev server
+npm run test           # Run Vitest unit, acceptance, reconciliation & export test suite (96 tests across 11 files)
+npm run typecheck      # Run TypeScript compiler check (tsc --noEmit)
+npm run build          # Typecheck and build production bundle to dist/
 ```

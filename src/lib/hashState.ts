@@ -95,6 +95,7 @@ export interface ParsedHashState {
   drill?: DrillChip[];
   driverLevel?: InsightLevel;
   showReturns?: boolean;
+  theme?: 'light' | 'dark';
 }
 
 export function parseHashParams(hashString: string): ParsedHashState {
@@ -266,6 +267,11 @@ export function parseHashParams(hashString: string): ParsedHashState {
     out.showReturns = ret === '1' || ret === 'true';
   }
 
+  if (params.has('theme')) {
+    const t = params.get('theme');
+    if (t === 'light' || t === 'dark') out.theme = t;
+  }
+
   return out;
 }
 
@@ -289,6 +295,7 @@ export function validateHashAgainstMeta(
   drill: DrillChip[];
   driverLevel?: InsightLevel;
   showReturns?: boolean;
+  theme?: 'light' | 'dark';
 } {
   const rawLines = parsed.lines ?? (parsed.line ? [parsed.line] : []);
   const lines = rawLines.filter((l) => meta.lines.includes(l));
@@ -437,6 +444,7 @@ export function serializeHashState(state: {
   drill: DrillChip[];
   driverLevel?: InsightLevel;
   showReturns?: boolean;
+  theme?: 'light' | 'dark';
 }): string {
   const params = new URLSearchParams();
   if (state.metric) params.set('metric', state.metric);

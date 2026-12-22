@@ -1,0 +1,291 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { AnalysisQuery, GroupRow, analyze, buildMeta } from './aggregate';
+import { BricksCatalog } from './bricks';
+import { appendCartoKeyIfNeeded, findFirstLabelLayerId, pickClusterTextFont } from './carto';
+import { datasetFromRows, decodeDataset } from './columnar';
+import { TX_TYPES } from './config';
+import {
+  buildFilteredBricksCsv,
+  buildMapFeatureCollections,
+  classifyYoySegment,
+  computeClusterMetrics,
+  computeSizeLegendStops,
+  computeSpiderfyOffsets,
+  computeSqrtRadius,
+  getBubbleVisual,
+  groupItemsByBrand,
+  reconcileBricks,
+} from './mapData';
+import { defaultSelection } from './periods';
+
+const FIXTURE_BRICKS: BricksCatalog = {
+  version: 1,
+  generatedAt: '2026-12-22T00:00:00.000Z',
+  sourceFile: 'fixture.xlsx',
+  regions: ['Cairo', 'Alex'],
+  governorates: ['Cairo', 'Alexandria'],
+  regionGovs: { Cairo: ['Cairo'], Alex: ['Alexandria'] },
+  bricks: [
+    { key: 'nasr city', name: 'Nasr City', territory: 'East', region: 'Cairo', gov: 'Cairo', lat: 30.05, lon: 31.33 },
+    { key: 'sidi beshr', name: 'Sidi Beshr', territory: 'Alex', region: 'Alex', gov: 'Alexandria', lat: 31.26, lon: 29.99, coLocated: true, coordGroupSize: 2 },
+    { key: 'sidi beshr bahary', name: 'Sidi Beshr Bahary', territory: 'Alex', region: 'Alex', gov: 'Alexandria', lat: 31.26, lon: 29.99, coLocated: true, coordGroupSize: 2 },
+  ],
+};
+
+function makeFixtureDataset() {
+  return datasetFromRows([
+    { Date: 202501, Line: 'L1', Brand: 'B1', Item: 'I1', MainType: 'Private', SubType: 'Private', Brick: 'Nasr City', Territory: 'East', Chain: '', CustomerID: 'C1', CustomerName: 'Ph1', Distributor: 'IBNSINA', TransactionType: 'Sales', Quantity: 10, Value: 1000 },
+    { Date: 202601, Line: 'L1', Brand: 'B1', Item: 'I1', MainType: 'Private', SubType: 'Private', Brick: 'Nasr City', Territory: 'East', Chain: '', CustomerID: 'C1', CustomerName: 'Ph1', Distributor: 'IBNSINA', TransactionType: 'Sales', Quantity: 15, Value: 1500 },
+    { Date: 202501, Line: 'L1', Brand: 'B2', Item: 'I2', MainType: 'Chain', SubType: 'Chain', Brick: 'Sidi Beshr', Territory: 'Alex', Chain: 'Ezzaby', CustomerID: 'C2', CustomerName: 'Ph2', Distributor: 'Ezaby', TransactionType: 'Sales', Quantity: 20, Value: 2000 },
+    { Date: 202601, Line: 'L1', Brand: 'B2', Item: 'I2', MainType: 'Chain', SubType: 'Chain', Brick: 'Sidi Beshr', Territory: 'Alex', Chain: 'Ezzaby', CustomerID: 'C2', CustomerName: 'Ph2', Distributor: 'Ezaby', TransactionType: 'Sales', Quantity: 5, Value: 500 },
+    // Unmapped brick
+    { Date: 202501, Line: 'L2', Brand: 'B3', Item: 'I3', MainType: 'Private', SubType: 'Private', Brick: 'Ghost Brick', Territory: 'Other', Chain: '', CustomerID: 'C3', CustomerName: 'Ph3', Distributor: 'PHARMAOVERSEAS', TransactionType: 'Sales', Quantity: 4, Value: 400 },
+    { Date: 202601, Line: 'L2', Brand: 'B3', Item: 'I3', MainType: 'Private', SubType: 'Private', Brick: 'Ghost Brick', Territory: 'Other', Chain: '', CustomerID: 'C3', CustomerName: 'Ph3', Distributor: 'PHARMAOVERSEAS', TransactionType: 'Sales', Quantity: 6, Value: 600 },
+    // Returns making CY negative on Sidi Beshr Bahary
+    { Date: 202601, Line: 'L1', Brand: 'B1', Item: 'I1', MainType: 'Private', SubType: 'Private', Brick: 'Sidi Beshr Bahary', Territory: 'Alex', Chain: '', CustomerID: 'C4', CustomerName: 'Ph4', Distributor: 'IBNSINA', TransactionType: 'Return Sales', Quantity: -2, Value: -200 },
+  ]);
+}
+
+function expectTotalsMatch(
+  actual: { pyQ: number; pyV: number; cyQ: number; cyV: number },
+  expected: { pyQ: number; pyV: number; cyQ: number; cyV: number },
+  label: string,
+) {
+  const tol = (e: number) => Math.max(1e-5, Math.abs(e) * 1e-8);
+  expect(Math.abs(actual.pyQ - expected.pyQ), `${label} pyQ`).toBeLessThanOrEqual(tol(expected.pyQ));
+  expect(Math.abs(actual.pyV - expected.pyV), `${label} pyV`).toBeLessThanOrEqual(tol(expected.pyV));
+  expect(Math.abs(actual.cyQ - expected.cyQ), `${label} cyQ`).toBeLessThanOrEqual(tol(expected.cyQ));
+  expect(Math.abs(actual.cyV - expected.cyV), `${label} cyV`).toBeLessThanOrEqual(tol(expected.cyV));
+  expect(
+    Math.abs((actual.cyV - actual.pyV) - (expected.cyV - expected.pyV)),
+    `${label} deltaV`,
+  ).toBeLessThanOrEqual(tol(expected.cyV - expected.pyV));
+  expect(
+    Math.abs((actual.cyQ - actual.pyQ) - (expected.cyQ - expected.pyQ)),
+    `${label} deltaQ`,
+  ).toBeLessThanOrEqual(tol(expected.cyQ - expected.pyQ));
+}
+
+describe('mapData reconciliation (mapped + unmapped === Report KPIs)', () => {
+  const ds = makeFixtureDataset();
+  const meta = buildMeta(ds);
+  const baseQ = (over: Partial<AnalysisQuery> = {}): AnalysisQuery => ({
+    period: defaultSelection(meta.availability),
+    txTypes: [...TX_TYPES],
+    line: null,
+    lines: [],
+    brands: [],
+    items: [],
+    mainTypes: [],
+    subTypes: [],
+    distributors: [],
+    excludeDistributors: [],
+    territories: [],
+    drill: [],
+    ...over,
+  });
+
+  const scenarios: { name: string; query: AnalysisQuery }[] = [
+    { name: 'default (LFL on)', query: baseQ() },
+    { name: 'full year (LFL off)', query: baseQ({ period: { ...defaultSelection(meta.availability), likeForLike: false } }) },
+    { name: 'single line filter', query: baseQ({ line: 'L1', lines: ['L1'] }) },
+    { name: 'exclude Ezaby', query: baseQ({ excludeDistributors: ['Ezaby'] }) },
+    { name: 'exclude IBNSINA', query: baseQ({ excludeDistributors: ['IBNSINA'] }) },
+    { name: 'include single distributor', query: baseQ({ distributors: ['PHARMAOVERSEAS'] }) },
+    { name: 'SubType drill chip', query: baseQ({ drill: [{ field: 'SubType', value: 'Chain', label: 'Chain' }] }) },
+  ];
+
+  for (const s of scenarios) {
+    it(`reconciles fixture scenario: ${s.name}`, () => {
+      const res = analyze(ds, s.query);
+      const rec = reconcileBricks(res.levels.brick, FIXTURE_BRICKS, 'value');
+      expectTotalsMatch(rec.reconciledTotalSums, res.totals, s.name);
+      const sumCheck = {
+        pyQ: rec.allMappedSums.pyQ + rec.unmappedSums.pyQ,
+        pyV: rec.allMappedSums.pyV + rec.unmappedSums.pyV,
+        cyQ: rec.allMappedSums.cyQ + rec.unmappedSums.cyQ,
+        cyV: rec.allMappedSums.cyV + rec.unmappedSums.cyV,
+      };
+      expectTotalsMatch(sumCheck, res.totals, `${s.name} mapped+unmapped`);
+    });
+  }
+
+  // Real dataset reconciliation (runs automatically whenever sales.json.gz & bricks.json exist)
+  const salesPath = resolve('public/data/sales.json.gz');
+  const bricksPath = resolve('public/data/bricks.json');
+  const hasRealData = existsSync(salesPath) && existsSync(bricksPath);
+
+  it.skipIf(!hasRealData)(
+    'reconciles real production sales.json.gz + bricks.json across filter & distributor-exclusion combos',
+    () => {
+      const raw = JSON.parse(gunzipSync(readFileSync(salesPath)).toString('utf8'));
+      const realDs = decodeDataset(raw);
+      const realMeta = buildMeta(realDs);
+      const realCatalog = JSON.parse(readFileSync(bricksPath, 'utf8')) as BricksCatalog;
+      const defPeriod = defaultSelection(realMeta.availability);
+      const nonEzabyDist = realMeta.distributors.find((d) => !/ez+aby/i.test(d)) ?? realMeta.distributors[0];
+      const firstLine = realMeta.lines[0];
+      const firstTerr = realMeta.territories[0];
+
+      const realScenarios: { name: string; query: AnalysisQuery }[] = [
+        {
+          name: 'real default (LFL on)',
+          query: { period: defPeriod, txTypes: [...TX_TYPES], line: null, lines: [], brands: [], items: [], mainTypes: [], drill: [] },
+        },
+        {
+          name: 'real full year (LFL off)',
+          query: { period: { ...defPeriod, likeForLike: false }, txTypes: [...TX_TYPES], line: null, lines: [], brands: [], items: [], mainTypes: [], drill: [] },
+        },
+        {
+          name: 'real exclude Ezaby',
+          query: { period: defPeriod, txTypes: [...TX_TYPES], line: null, lines: [], brands: [], items: [], mainTypes: [], excludeDistributors: ['Ezaby'], drill: [] },
+        },
+        {
+          name: `real exclude ${nonEzabyDist}`,
+          query: { period: defPeriod, txTypes: [...TX_TYPES], line: null, lines: [], brands: [], items: [], mainTypes: [], excludeDistributors: [nonEzabyDist], drill: [] },
+        },
+        {
+          name: `real include ${nonEzabyDist}`,
+          query: { period: defPeriod, txTypes: [...TX_TYPES], line: null, lines: [], brands: [], items: [], mainTypes: [], distributors: [nonEzabyDist], drill: [] },
+        },
+        {
+          name: `real Line=${firstLine} + Territory=${firstTerr}`,
+          query: { period: defPeriod, txTypes: [...TX_TYPES], line: firstLine, lines: [firstLine], brands: [], items: [], mainTypes: [], drill: [{ field: 'Territory', value: firstTerr, label: firstTerr }] },
+        },
+      ];
+
+      for (const s of realScenarios) {
+        const res = analyze(realDs, s.query);
+        const rec = reconcileBricks(res.levels.brick, realCatalog, 'value');
+        expectTotalsMatch(rec.reconciledTotalSums, res.totals, s.name);
+      }
+    },
+  );
+});
+
+describe('mapData scaling, colors, clusters & helpers', () => {
+  it('uses square-root scaling so area is proportional to value', () => {
+    const r0 = computeSqrtRadius(0, 100, 0, 20);
+    const r25 = computeSqrtRadius(25, 100, 0, 20);
+    const r100 = computeSqrtRadius(100, 100, 0, 20);
+    expect(r0).toBe(0);
+    expect(r25).toBeCloseTo(10, 6);
+    expect(r100).toBeCloseTo(20, 6);
+    // Area ratio of 100 vs 25 is exactly 4:1
+    expect((r100 * r100) / (r25 * r25)).toBeCloseTo(4, 6);
+  });
+
+  it('produces ascending proportional legend stops', () => {
+    const stops = computeSizeLegendStops(10000);
+    expect(stops.length).toBeGreaterThanOrEqual(2);
+    expect(stops[stops.length - 1].value).toBe(10000);
+    for (let i = 1; i < stops.length; i++) {
+      expect(stops[i].radius).toBeGreaterThan(stops[i - 1].radius);
+    }
+  });
+
+  it('computes weighted cluster YoY % from sums instead of averaging percentages', () => {
+    // Brick A: 100 -> 200 (+100%), Brick B: 1000 -> 900 (-10%)
+    // Naive average would be +45%; true weighted cluster YoY = (1100 - 1100) / 1100 = 0%
+    const cm = computeClusterMetrics(100 + 1000, 200 + 900);
+    expect(cm.delta).toBe(0);
+    expect(cm.growth).toEqual({ kind: 'pct', value: 0 });
+
+    expect(computeClusterMetrics(0, 500).growth).toEqual({ kind: 'new' });
+    expect(computeClusterMetrics(500, 0).growth).toEqual({ kind: 'lost', value: -1 });
+  });
+
+  it('assigns distinct color-blind-safe badges for new, lost, and CY negative', () => {
+    expect(classifyYoySegment(0, 100)).toBe('new');
+    expect(classifyYoySegment(100, 0)).toBe('lost');
+    expect(classifyYoySegment(100, 103)).toBe('stable');
+    expect(classifyYoySegment(100, 120)).toBe('growing');
+    expect(classifyYoySegment(100, 80)).toBe('declining');
+
+    expect(getBubbleVisual({ py: 0, cy: 100, yoySegment: 'new' }, 'yoy', 100, false).badge).toBe('+');
+    expect(getBubbleVisual({ py: 100, cy: 0, yoySegment: 'lost' }, 'yoy', 100, false).badge).toBe('×');
+    expect(getBubbleVisual({ py: 100, cy: -50, yoySegment: 'declining' }, 'cy', 100, false).badge).toBe('−');
+  });
+
+  it('builds valid GeoJSON FeatureCollections for both YoY and CY modes', () => {
+    const ds = makeFixtureDataset();
+    const res = analyze(ds, {
+      period: defaultSelection(buildMeta(ds).availability),
+      txTypes: [...TX_TYPES],
+      line: null,
+      brands: [],
+      items: [],
+      mainTypes: [],
+      drill: [],
+    });
+    const rec = reconcileBricks(res.levels.brick, FIXTURE_BRICKS, 'value');
+    const yoy = buildMapFeatureCollections(rec.mapped, 'yoy', false);
+    const cy = buildMapFeatureCollections(rec.mapped, 'cy', true);
+    expect(yoy.bubbleFC.features.length).toBe(rec.mapped.length);
+    expect(cy.bubbleFC.features.length).toBe(rec.mapped.length);
+    expect(yoy.heatFC.features.length).toBeGreaterThan(0);
+  });
+
+  it('spreads overlapping pins evenly with computeSpiderfyOffsets', () => {
+    const o2 = computeSpiderfyOffsets(2);
+    expect(o2).toHaveLength(2);
+    expect(Math.hypot(o2[0].dx - o2[1].dx, o2[0].dy - o2[1].dy)).toBeGreaterThan(40);
+    const o3 = computeSpiderfyOffsets(3);
+    expect(o3).toHaveLength(3);
+    expect(Math.hypot(o3[0].dx, o3[0].dy)).toBeCloseTo(Math.hypot(o3[1].dx, o3[1].dy), 6);
+  });
+
+  it('groups item rows by brand and exports CSV with UTF-8 BOM', () => {
+    const items: GroupRow[] = [
+      { id: '1', field: 'Item', value: 'I1', label: 'Item 1', brand: 'Brand A', rowCount: 1, sums: { pyQ: 1, pyV: 100, cyQ: 2, cyV: 200 } },
+      { id: '2', field: 'Item', value: 'I2', label: 'Item 2', brand: 'Brand A', rowCount: 1, sums: { pyQ: 1, pyV: 50, cyQ: 1, cyV: 50 } },
+      { id: '3', field: 'Item', value: 'I3', label: 'Item 3', brand: 'Brand B', rowCount: 1, sums: { pyQ: 2, pyV: 300, cyQ: 1, cyV: 100 } },
+    ];
+    const brands = groupItemsByBrand(items, 'value', 'yoy');
+    expect(brands[0].brand).toBe('Brand B'); // |delta| = 200 > 100
+    expect(brands[1].sums.cyV).toBe(250);
+
+    const ds = makeFixtureDataset();
+    const res = analyze(ds, {
+      period: defaultSelection(buildMeta(ds).availability),
+      txTypes: [...TX_TYPES],
+      line: null,
+      brands: [],
+      items: [],
+      mainTypes: [],
+      drill: [],
+    });
+    const rec = reconcileBricks(res.levels.brick, FIXTURE_BRICKS, 'value');
+    const csv = buildFilteredBricksCsv(rec.mapped, 'yoy', 'value');
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv).toContain('Approximate Location');
+    expect(csv).toContain('Yes (shared pin)');
+  });
+});
+
+describe('carto helpers (no hardcoded layer IDs, mandatory key)', () => {
+  it('appends ?key= only to cartocdn.com URLs missing a key', () => {
+    expect(appendCartoKeyIfNeeded('https://tiles-a.basemaps.cartocdn.com/vectortiles/tile.pbf', 'MYKEY')).toContain(
+      'key=MYKEY',
+    );
+    expect(appendCartoKeyIfNeeded('https://basemaps.cartocdn.com/gl/positron-gl-style/style.json?key=EXISTING', 'NEW')).toContain(
+      'key=EXISTING',
+    );
+    expect(appendCartoKeyIfNeeded('https://example.com/data.json', 'MYKEY')).toBe('https://example.com/data.json');
+  });
+
+  it('discovers first label symbol layer and font dynamically', () => {
+    const layers = [
+      { id: 'bg', type: 'background' },
+      { id: 'roads', type: 'line' },
+      { id: 'icon-only', type: 'symbol', layout: { 'icon-image': 'pin' } },
+      { id: 'dynamic-place-name', type: 'symbol', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'] } },
+    ];
+    expect(findFirstLabelLayerId(layers)).toBe('dynamic-place-name');
+    expect(pickClusterTextFont(layers)).toEqual(['Noto Sans Regular']);
+    expect(findFirstLabelLayerId([{ id: 'bg', type: 'background' }])).toBeUndefined();
+  });
+});

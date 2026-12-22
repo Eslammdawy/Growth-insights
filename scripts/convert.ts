@@ -23,6 +23,11 @@ import {
 } from '../src/lib/columnar';
 import { normTx } from '../src/lib/aggregate';
 import { REQUIRED_COLUMNS } from '../src/lib/config';
+import {
+  DEFAULT_BRICKS_INPUT,
+  DEFAULT_BRICKS_OUTPUT,
+  convertBricksWorkbook,
+} from './convert-bricks';
 import { checkTotals, loadJsonDataset, printReport, totalsByYearAndType } from './totals-check';
 import { DEFAULT_INPUTS, DEFAULT_OUTPUT, readWorkbooks } from './workbooks';
 
@@ -240,6 +245,18 @@ async function main() {
   await once(file, 'finish');
   const { size } = await (await import('node:fs/promises')).stat(out);
   console.log(`\nWrote ${out} (${(size / 1024 / 1024).toFixed(2)} MB) in ${((Date.now() - t0) / 1000).toFixed(1)}s total`);
+
+  const bricksInputPath = resolve(DEFAULT_BRICKS_INPUT);
+  if ((await import('node:fs')).existsSync(bricksInputPath)) {
+    try {
+      const salesBrickNames = strCol(optimized, 'Brick').dict.filter(Boolean);
+      await convertBricksWorkbook(bricksInputPath, resolve(DEFAULT_BRICKS_OUTPUT), salesBrickNames);
+    } catch (err) {
+      console.warn(`[warn] Could not convert bricks workbook: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  } else {
+    console.warn(`[warn] Bricks workbook not found at ${bricksInputPath}; skipped public/data/bricks.json generation.`);
+  }
 
   const decodedJson = await loadJsonDataset(out);
   const report = checkTotals(ds, decodedJson);

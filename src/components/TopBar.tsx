@@ -1,6 +1,7 @@
 import React, { useMemo, useTransition } from 'react';
 import {
   Calendar,
+  MapPin,
   Moon,
   Sun,
   CheckCircle2,
@@ -219,8 +220,25 @@ export const TopBar: React.FC = () => {
           </div>
         </div>
 
-        {/* Right: Theme Toggle moved to Header */}
-        <div className="flex items-center">
+        {/* Right: See in Maps + Theme Toggle */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const url = new URL('./', document.baseURI);
+              url.searchParams.set('view', 'map');
+              const currentHash = window.location.hash.replace(/^#/, '');
+              const params = new URLSearchParams(currentHash);
+              params.set('theme', theme);
+              url.hash = params.toString();
+              window.open(url.href, '_blank', 'noopener,noreferrer');
+            }}
+            title="Open current sales data in interactive vector map (new tab)"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300/80 bg-gradient-to-r from-indigo-50 to-cyan-50 px-3 py-1.5 text-xs font-bold text-indigo-800 shadow-sm transition-all hover:from-indigo-100 hover:to-cyan-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-indigo-500/40 dark:from-indigo-950/70 dark:to-cyan-950/50 dark:text-cyan-200 dark:hover:from-indigo-900/70 dark:hover:to-cyan-900/60"
+          >
+            <MapPin className="h-3.5 w-3.5 text-indigo-600 dark:text-cyan-400" />
+            <span>See in Maps</span>
+          </button>
           <button
             type="button"
             onClick={toggleTheme}

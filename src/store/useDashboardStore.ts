@@ -83,6 +83,15 @@ function syncHashToUrl(st: DashboardState) {
 
 function getInitialTheme(): 'light' | 'dark' {
   if (typeof window === 'undefined') return 'dark';
+  const hashTheme = parseHashParams(getHashSnapshot()).theme;
+  if (hashTheme === 'light' || hashTheme === 'dark') {
+    try {
+      window.localStorage.setItem('sga-theme', hashTheme);
+    } catch {
+      // Ignore storage errors (e.g., private browsing)
+    }
+    return hashTheme;
+  }
   const saved = window.localStorage.getItem('sga-theme');
   if (saved === 'light' || saved === 'dark') return saved;
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -149,6 +158,7 @@ export interface DashboardState {
   setDriverLevel: (l: InsightLevel) => void;
   setShowReturns: (show: boolean) => void;
   setCustomerStatusFilter: (s: StatusFilter) => void;
+  setTheme: (theme: 'light' | 'dark') => void;
   toggleTheme: () => void;
   syncFromHash: (hashString?: string) => void;
 }
@@ -507,10 +517,20 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   },
   setCustomerStatusFilter: (customerStatusFilter) => set({ customerStatusFilter }),
 
+  setTheme: (theme) => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('sga-theme', theme);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    set({ theme });
+  },
+
   toggleTheme: () => {
     const next = get().theme === 'dark' ? 'light' : 'dark';
-    if (typeof window !== 'undefined') window.localStorage.setItem('sga-theme', next);
-    set({ theme: next });
+    get().setTheme(next);
   },
 
   syncFromHash: (hashString?: string) => {

@@ -1,8 +1,8 @@
 # Worklog & Application Status (`worklog.md`)
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-22
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`77/77` across 9 files), `npm run build` (`5.63s`), `npm run check-totals` (`RESULT: PASS (28 checks)`), and live `npm run dev` browser check all pass with zero errors.
+**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`96/96` across 11 files), `npm run build` (`8.87s`), and `npm run convert-bricks` (`704` bricks, `685/685` sales brick match) all pass with zero errors.
 
 ---
 
@@ -452,16 +452,29 @@
 - **Documentation Sync (`README.md`, `worklog.md`)**:
   - Updated `README.md` to document actual `!isZero`/`|PY|` retention & segment rules, `avgPerActive` definition, Emerald/Rose palette, flat database-style Excel export, active chart/lazy-load list, comma-safe URL hash params (without `hmm`), and `77 tests across 9 files`.
 
+### 1.42 Interactive Vector Sales Map ("See in Maps") (2026-12-22)
+- **Header Entry & Code-Split Routing (`src/components/TopBar.tsx`, `src/App.tsx`, `src/lib/hashState.ts`, `src/store/useDashboardStore.ts`)**:
+  - Added a **"See in Maps"** button in `TopBar.tsx` that opens `./?view=map#<current-hash>&theme=<theme>` in a new browser tab, lazy-loading `MapPage` (`MapPage-*.js` / `MapPage-*.css`) with zero bundle impact on the main dashboard.
+  - Added `theme` parsing in `hashState.ts` (without changing default `serializeHashState` output), `setTheme` in `useDashboardStore.ts`, and cross-tab `localStorage` (`sga-theme`) sync.
+- **Bricks Coordinates Pipeline (`src/lib/bricks.ts`, `scripts/convert-bricks.ts`, `scripts/convert.ts`, `package.json`)**:
+  - Added `npm run convert-bricks` (also invoked automatically at the end of `npm run convert`) to convert `../bricks_mapped.xlsx` → `public/data/bricks.json`, keeping true coordinates intact and flagging exact co-located overlaps (`12` groups / `25` bricks) with `coLocated` / `coordGroupSize` for click-to-spiderfy. Verified `704` bricks (`685/685` matched sales bricks).
+- **CARTO Hosted Vector Styles & Self-Hosted RTL (`src/lib/carto.ts`, `public/map/mapbox-gl-rtl-text.js`, `.env.example`, `package.json`)**:
+  - Installed `maplibre-gl@^5.24.2` and self-hosted `@mapbox/mapbox-gl-rtl-text@0.3.0` at `public/map/mapbox-gl-rtl-text.js` (lazy-loaded via `document.baseURI` for `base: './'`).
+  - Made `VITE_CARTO_API_KEY` mandatory (no keyless CARTO fallback), added `.env.example` (real key stored locally in git-ignored `.env.local`), loaded CARTO's hosted style URLs with `transformRequest` key injection, and discovered label insert layer / symbol fonts dynamically without hardcoding internal layer names.
+- **Map Domain Engine & UI (`src/lib/mapData.ts`, `src/pages/MapPage.tsx`, `src/components/map/MapControlPanel.tsx`, `src/components/map/MapLegend.tsx`, `src/components/map/BrickPopupCard.tsx`)**:
+  - Dual **YoY Growth** (default, Emerald/Rose/Slate with `+` amber-ringed New and `×` hollow-ringed Lost badges) and **CY Sales** (blue sequential ramp with `−` red Net Negative badge) modes, square-root bubble scaling (area ∝ magnitude) with 3-circle proportional legend, and weighted cluster YoY % computed from summed CY & PY (never averaged percentages).
+  - Full multi-select parity (`CY/PY`, `Quarters`, `Months`, `Line → Brand → Product`, `SubType`, `Distributor` exclusions, `DrillChips`) plus cascading `Region → Governorate` geo filters, unmapped-brick reconciliation notice, brick search autocomplete, Top-10 leaderboard, CSV export, `2D` map (no 2D/3D toggle in v1), desktop side panel / mobile bottom sheet, click-to-spiderfy overlapping pins marked as approximate, and React-portal brick popups with `Brands | Items` tabs + **"Open in Growth Report ↗"**.
+- **Automated Tests (`src/lib/mapData.test.ts`, `scripts/convert-bricks.test.ts`)**:
+  - Added 19 new tests (96 total across 11 files) verifying `mapped + unmapped === Report KPIs` on both fixture and real production `sales.json.gz` + `bricks.json` across LFL-on, LFL-off, `excludeDistributors` (Ezaby & non-Ezaby), single distributor inclusion, and Line + Territory drill, plus square-root scaling, weighted cluster YoY %, color-blind badges, spiderfy geometry, brand rollup, CSV export, CARTO helpers, and `parseBricksRows`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
-- **Automated Tests (`npm test`)**: Passed (`77/77` tests across `src/lib/checkboxFilter.test.ts` (8 tests), `src/lib/kpi.test.ts` (9 tests), `src/workers/workerClient.test.ts` (5 tests), `src/lib/hashState.test.ts` (4 tests), `src/lib/periods.test.ts` (4 tests), `src/lib/exportExcel.test.ts` (7 tests), `scripts/convert.test.ts` (4 tests), `scripts/totals-check.test.ts` (3 tests), and `src/lib/acceptance.test.ts` (33 tests)).
-- **Production Build (`npm run build`)**: Passed cleanly in `5.63s` with zero new runtime dependencies (`@tanstack/react-table` removed). `public/data/sales.json.gz` and `dist/data/sales.json.gz` are `7.67 MiB` (`8,040,214 bytes`).
-- **Live Totals Check (`npm run check-totals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,282,054` rows] and LFL-on [`1,190,279` rows] scenarios). Lazy-loaded chunk sizes:
-  - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip)
-  - `GrowthDrivers-*.js`: `18.48 kB` (`5.24 kB` gzip)
-  - `CustomerDynamics-*.js`: `24.72 kB` (`6.39 kB` gzip)
-  - `MonthChart-*.js`: `40.19 kB` (`10.40 kB` gzip)
-  - `data.worker-*.js`: `43.50 kB`
+- **Automated Tests (`npm test`)**: Passed (`96/96` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (4), `exportExcel.test.ts` (7), `scripts/convert.test.ts` (4), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (33), and `mapData.test.ts` (17)).
+- **Production Build (`npm run build`)**: Passed cleanly in `8.87s`.
+  - Main bundle `index-*.js`: `676.99 kB` (`211.68 kB` gzip)
+  - Lazy `MapPage-*.js`: `1,122.52 kB` (`303.63 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
+  - `GrowthChart-*.js`: `4.91 kB`, `GrowthDrivers-*.js`: `18.50 kB`, `CustomerDynamics-*.js`: `24.74 kB`, `MonthChart-*.js`: `40.19 kB`, `data.worker-*.js`: `43.50 kB`.
+- **Bricks Conversion (`npm run convert-bricks`)**: Passed (`704` bricks across `6` regions / `27` governorates; `12` co-located groups / `25` overlapping bricks; `685/685` sales bricks matched).
