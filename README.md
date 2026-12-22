@@ -4,7 +4,7 @@ Client-side analytical dashboard for **HPG (Hefny Pharma Group)** that measures 
 
 ## Architecture & Data Loading
 
-The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG Sales_SalesPerDistributor Cy 2026.xlsx`) contain **1,315,523 raw rows** across PY 2025 and CY 2026 (**1,282,054 active `Sales` + `Return Sales` rows**). To keep the payload small and interactive slicing instantaneous:
+The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG Sales_SalesPerDistributor Cy 2026.xlsx`) contain **1,315,521 raw rows** across PY 2025 and CY 2026 (**1,282,052 active `Sales` + `Return Sales` rows**). To keep the payload small and interactive slicing instantaneous:
 
 1. **Node Streaming Converter (`npm run convert`)**:
    - Reads each `.xlsx` central directory via random access, inflates `xl/sharedStrings.xml` and the first worksheet incrementally with `fflate`, and scans rows chunk-by-chunk without loading the full XML into memory.
