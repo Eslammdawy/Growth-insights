@@ -50,6 +50,24 @@ export interface GeoFilter {
   govs?: string[];
 }
 
+export function getVisibleBricksKey(points: readonly Pick<MappedBrickPoint, 'key'>[]): string {
+  if (points.length === 0) return '';
+  return points
+    .map((p) => p.key)
+    .sort()
+    .join('\0');
+}
+
+export function computeMapFitPadding(
+  viewportWidth: number,
+  panelOpen: boolean,
+): { top: number; bottom: number; left: number; right: number } {
+  if (viewportWidth < 640) {
+    return { top: 44, bottom: panelOpen ? 110 : 72, left: 28, right: 28 };
+  }
+  return { top: 44, bottom: 48, left: 44, right: panelOpen ? 372 : 44 };
+}
+
 export interface ReconciledMapData {
   allMapped: MappedBrickPoint[];
   mapped: MappedBrickPoint[];

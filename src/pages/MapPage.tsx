@@ -27,7 +27,9 @@ import {
   buildFilteredBricksCsv,
   buildMapFeatureCollections,
   computeClusterMetrics,
+  computeMapFitPadding,
   computeSpiderfyOffsets,
+  getVisibleBricksKey,
   reconcileBricks,
 } from '../lib/mapData';
 import { useDashboardStore } from '../store/useDashboardStore';
@@ -124,7 +126,8 @@ export const MapPage: React.FC = () => {
   const hoverPopupRef = useRef<maplibregl.Popup | null>(null);
   const detailPopupRef = useRef<maplibregl.Popup | null>(null);
   const popupHostRef = useRef<HTMLDivElement | null>(null);
-  const didInitialFitRef = useRef(false);
+  const lastFittedKeyRef = useRef<string>('');
+  const pendingResetFitRef = useRef<boolean>(false);
   const mapLoadedRef = useRef(false);
 
   const [catalog, setCatalog] = useState<BricksCatalog | null>(null);
@@ -143,11 +146,14 @@ export const MapPage: React.FC = () => {
   const [popupLngLat, setPopupLngLat] = useState<[number, number] | null>(null);
   const [spiderCoordKey, setSpiderCoordKey] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [resetFitTick, setResetFitTick] = useState(0);
+  const prevPanelOpenRef = useRef<boolean>(panelOpen);
 
   const {
     meta,
     result,
     loading,
+    analyzing,
     error,
     loadSampleData,
     metric,
@@ -175,6 +181,7 @@ export const MapPage: React.FC = () => {
       meta: s.meta,
       result: s.result,
       loading: s.loading,
+      analyzing: s.analyzing,
       error: s.error,
       loadSampleData: s.loadSampleData,
       metric: s.metric,
@@ -261,6 +268,11 @@ export const MapPage: React.FC = () => {
     return buildMapFeatureCollections(reconciled.mapped, mode, isDark);
   }, [reconciled, mode, isDark]);
 
+  const visibleBricksKey = useMemo(
+    () => (reconciled ? getVisibleBricksKey(reconciled.mapped) : ''),
+    [reconciled],
+  );
+
   // Lookup helpers kept in refs for stable MapLibre event handlers
   const latestStateRef = useRef({
     reconciled,
@@ -271,6 +283,7 @@ export const MapPage: React.FC = () => {
     showClusters,
     showHeat,
     spiderCoordKey,
+    panelOpen,
   });
   latestStateRef.current = {
     reconciled,
@@ -281,6 +294,7 @@ export const MapPage: React.FC = () => {
     showClusters,
     showHeat,
     spiderCoordKey,
+    panelOpen,
   };
 
   // Prune selected governorates when selected regions change
@@ -684,15 +698,12 @@ export const MapPage: React.FC = () => {
 
   const fitToData = useCallback((duration = 600) => {
     const map = mapRef.current;
-    const rec = latestStateRef.current.reconciled;
+    const { reconciled: rec, panelOpen: isPanelOpen } = latestStateRef.current;
     if (!map || !mapLoadedRef.current || !rec || rec.mapped.length === 0) return;
 
     const bounds = new maplibregl.LngLatBounds();
     for (const p of rec.mapped) bounds.extend([p.geo.lon, p.geo.lat]);
-    const isNarrow = window.innerWidth < 640;
-    const padding = isNarrow
-      ? { top: 44, bottom: 110, left: 28, right: 28 }
-      : { top: 44, bottom: 48, left: 44, right: 372 };
+    const padding = computeMapFitPadding(window.innerWidth, isPanelOpen);
     const sw = bounds.getSouthWest();
     const ne = bounds.getNorthEast();
     if (sw.lng === ne.lng && sw.lat === ne.lat) {
@@ -923,11 +934,43 @@ export const MapPage: React.FC = () => {
   useEffect(() => {
     if (!mapReady) return;
     syncDataAndVisibility();
-    if (!didInitialFitRef.current && reconciled && reconciled.mapped.length > 0) {
-      didInitialFitRef.current = true;
+  }, [mapReady, featureData, showBubbles, showClusters, showHeat, mode, spiderCoordKey, reconciled, syncDataAndVisibility]);
+
+  // Auto-fit viewport when visible bricks change, Reset is pressed, or desktop panel toggles
+  useEffect(() => {
+    if (!mapReady || analyzing || !visibleBricksKey) return;
+    const bricksChanged = visibleBricksKey !== lastFittedKeyRef.current;
+    const panelToggledOnDesktop =
+      prevPanelOpenRef.current !== panelOpen && window.innerWidth >= 640;
+    prevPanelOpenRef.current = panelOpen;
+
+    if (bricksChanged || pendingResetFitRef.current || panelToggledOnDesktop) {
+      lastFittedKeyRef.current = visibleBricksKey;
+      pendingResetFitRef.current = false;
       fitToData(550);
     }
-  }, [mapReady, featureData, showBubbles, showClusters, showHeat, mode, spiderCoordKey, reconciled, syncDataAndVisibility, fitToData]);
+  }, [mapReady, analyzing, visibleBricksKey, panelOpen, resetFitTick, fitToData]);
+
+  // Keep open popup and spiderfy in sync when reconciled bricks change
+  useEffect(() => {
+    setSelectedPoint((prev) => {
+      if (!prev) return null;
+      const match = reconciled?.mapped.find((p) => p.key === prev.key);
+      if (!match) {
+        setPopupLngLat(null);
+        return null;
+      }
+      return match === prev ? prev : match;
+    });
+    if (spiderCoordKey) {
+      const count =
+        reconciled?.mapped.filter((p) => coordKeyOf(p.geo.lat, p.geo.lon) === spiderCoordKey)
+          .length ?? 0;
+      if (count < 2) {
+        setSpiderCoordKey(null);
+      }
+    }
+  }, [reconciled, spiderCoordKey]);
 
   // Sync React portal popup with selectedPoint / popupLngLat
   useEffect(() => {
@@ -940,27 +983,6 @@ export const MapPage: React.FC = () => {
       popup.remove();
     }
   }, [selectedPoint, popupLngLat]);
-
-  // Select a brick from search or leaderboard
-  const handleSelectBrick = useCallback(
-    (point: MappedBrickPoint) => {
-      const map = mapRef.current;
-      if (!map) return;
-      const targetZoom = Math.max(map.getZoom(), 11);
-      map.flyTo({ center: [point.geo.lon, point.geo.lat], zoom: targetZoom, duration: 550 });
-      if (point.geo.coLocated) {
-        const ck = coordKeyOf(point.geo.lat, point.geo.lon);
-        setSpiderCoordKey(ck);
-        setTimeout(() => updateSpiderfyLayers(ck), 580);
-      } else {
-        setSpiderCoordKey(null);
-        updateSpiderfyLayers(null);
-      }
-      setSelectedPoint(point);
-      setPopupLngLat([point.geo.lon, point.geo.lat]);
-    },
-    [updateSpiderfyLayers],
-  );
 
   // CSV export
   const handleExportCsv = useCallback(() => {
@@ -985,8 +1007,9 @@ export const MapPage: React.FC = () => {
     setSelectedPoint(null);
     setPopupLngLat(null);
     updateSpiderfyLayers(null);
-    fitToData(550);
-  }, [resetFilters, updateSpiderfyLayers, fitToData]);
+    pendingResetFitRef.current = true;
+    setResetFitTick((n) => n + 1);
+  }, [resetFilters, updateSpiderfyLayers]);
 
   // Build "Report" URL (preserves active filters, strips ?view=map)
   const reportHref = useMemo(() => {
@@ -1195,10 +1218,8 @@ export const MapPage: React.FC = () => {
         selectedGovs={selectedGovs}
         onRegionsChange={handleRegionsChange}
         onGovsChange={setSelectedGovs}
-        onFitToData={() => fitToData(550)}
         onResetAll={handleResetAll}
         onExportCsv={handleExportCsv}
-        onSelectBrick={handleSelectBrick}
         panelOpen={panelOpen}
         onTogglePanel={() => setPanelOpen((o) => !o)}
         reportHref={reportHref}

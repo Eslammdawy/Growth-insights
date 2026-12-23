@@ -12,10 +12,12 @@ import {
   buildMapFeatureCollections,
   classifyYoySegment,
   computeClusterMetrics,
+  computeMapFitPadding,
   computeSizeLegendStops,
   computeSpiderfyOffsets,
   computeSqrtRadius,
   getBubbleVisual,
+  getVisibleBricksKey,
   groupItemsByBrand,
   reconcileBricks,
 } from './mapData';
@@ -287,5 +289,23 @@ describe('carto helpers (no hardcoded layer IDs, mandatory key)', () => {
     expect(findFirstLabelLayerId(layers)).toBe('dynamic-place-name');
     expect(pickClusterTextFont(layers)).toEqual(['Noto Sans Regular']);
     expect(findFirstLabelLayerId([{ id: 'bg', type: 'background' }])).toBeUndefined();
+  });
+});
+
+describe('map auto-fit helpers', () => {
+  it('builds a deterministic, order-independent key for the visible brick set', () => {
+    expect(getVisibleBricksKey([])).toBe('');
+    const a = getVisibleBricksKey([{ key: 'nasr city' }, { key: 'maadi' }]);
+    const b = getVisibleBricksKey([{ key: 'maadi' }, { key: 'nasr city' }]);
+    const c = getVisibleBricksKey([{ key: 'maadi' }, { key: 'zamalek' }]);
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+  });
+
+  it('computes panel-aware fit padding for desktop and mobile viewports', () => {
+    expect(computeMapFitPadding(1280, true)).toEqual({ top: 44, bottom: 48, left: 44, right: 372 });
+    expect(computeMapFitPadding(1280, false)).toEqual({ top: 44, bottom: 48, left: 44, right: 44 });
+    expect(computeMapFitPadding(390, true)).toEqual({ top: 44, bottom: 110, left: 28, right: 28 });
+    expect(computeMapFitPadding(390, false)).toEqual({ top: 44, bottom: 72, left: 28, right: 28 });
   });
 });

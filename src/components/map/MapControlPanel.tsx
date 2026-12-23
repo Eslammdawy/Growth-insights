@@ -1,17 +1,13 @@
-import React, { useMemo, useState, useTransition } from 'react';
+import React, { useMemo, useTransition } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   Download,
   ExternalLink,
-  Maximize2,
   Moon,
   RotateCcw,
-  Search,
   Sun,
-  X,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -24,7 +20,7 @@ import { BricksCatalog } from '../../lib/bricks';
 import { BASEMAP_LABEL, BasemapKey } from '../../lib/carto';
 import { CheckboxFilterState, resolveCheckboxFilter } from '../../lib/checkboxFilter';
 import { fmtCompact, fmtGrowth, fmtMetric, fmtSigned } from '../../lib/format';
-import { MapMode, MappedBrickPoint, ReconciledMapData } from '../../lib/mapData';
+import { MapMode, ReconciledMapData } from '../../lib/mapData';
 import { METRICS, METRIC_LABEL, Metric, metricCells } from '../../lib/metrics';
 import {
   ALL_MONTHS,
@@ -60,10 +56,8 @@ interface MapControlPanelProps {
   selectedGovs: string[];
   onRegionsChange: (next: string[]) => void;
   onGovsChange: (next: string[]) => void;
-  onFitToData: () => void;
   onResetAll: () => void;
   onExportCsv: () => void;
-  onSelectBrick: (point: MappedBrickPoint) => void;
   panelOpen: boolean;
   onTogglePanel: () => void;
   reportHref: string;
@@ -86,18 +80,13 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
   selectedGovs,
   onRegionsChange,
   onGovsChange,
-  onFitToData,
   onResetAll,
   onExportCsv,
-  onSelectBrick,
   panelOpen,
   onTogglePanel,
   reportHref,
 }) => {
   const [, startTransition] = useTransition();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchFocused, setSearchFocused] = useState(false);
-  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
   const {
     meta,
@@ -226,34 +215,6 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
   }, [reconciled, metric]);
 
   const mappedPoints = reconciled?.mapped ?? [];
-
-  const searchMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return mappedPoints
-      .filter((p) =>
-        `${p.geo.name} ${p.geo.territory} ${p.geo.gov} ${p.geo.region}`.toLowerCase().includes(q),
-      )
-      .sort((a, b) =>
-        mode === 'yoy' ? Math.abs(b.delta) - Math.abs(a.delta) : Math.abs(b.cy) - Math.abs(a.cy),
-      )
-      .slice(0, 10);
-  }, [mappedPoints, searchQuery, mode]);
-
-  const topBricks = useMemo(() => {
-    return [...mappedPoints]
-      .sort((a, b) => (mode === 'yoy' ? b.delta - a.delta : b.cy - a.cy))
-      .slice(0, 10);
-  }, [mappedPoints, mode]);
-
-  const maxLb = useMemo(() => {
-    let m = 0;
-    for (const p of topBricks) {
-      const v = Math.abs(mode === 'yoy' ? p.delta : p.cy);
-      if (v > m) m = v;
-    }
-    return m || 1;
-  }, [topBricks, mode]);
 
   const unmappedNames =
     reconciled?.unmapped.map((r) => r.label).slice(0, 3).join(', ') ?? '';
@@ -440,90 +401,6 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
               </div>
             </div>
           )}
-
-          {reconciled?.geoFilterActive && (
-            <div className="rounded-lg border border-indigo-200/80 bg-indigo-50/70 px-2.5 py-1 text-[10.5px] font-medium text-indigo-800 dark:border-indigo-700/50 dark:bg-indigo-950/50 dark:text-indigo-200">
-              Geo filter active: showing {mappedPoints.length} of {reconciled.allMapped.length} mapped bricks.
-            </div>
-          )}
-
-          {/* Brick Search */}
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && searchMatches.length > 0) {
-                  e.preventDefault();
-                  const hit = searchMatches[0];
-                  setSearchQuery(hit.geo.name);
-                  setSearchFocused(false);
-                  onSelectBrick(hit);
-                } else if (e.key === 'Escape') {
-                  setSearchFocused(false);
-                }
-              }}
-              placeholder="Search brick, territory, governorate…"
-              className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-7 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear brick search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {searchFocused && searchQuery.trim() && (
-              <div className="absolute inset-x-0 top-[calc(100%+4px)] z-50 max-h-52 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                {searchMatches.length === 0 ? (
-                  <div className="px-3 py-2.5 text-center text-[11px] text-slate-500">
-                    No matching bricks in current filter.
-                  </div>
-                ) : (
-                  searchMatches.map((p) => (
-                    <button
-                      key={p.key}
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        setSearchQuery(p.geo.name);
-                        setSearchFocused(false);
-                        onSelectBrick(p);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 border-b border-slate-100 px-2.5 py-1.5 text-left last:border-b-0 hover:bg-indigo-50 dark:border-slate-800 dark:hover:bg-indigo-950/60"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-[11.5px] font-semibold">{p.geo.name}</div>
-                        <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">
-                          {[p.geo.territory, p.geo.gov].filter(Boolean).join(' · ')}
-                        </div>
-                      </div>
-                      <span
-                        className={`shrink-0 text-[11px] font-bold tabular-nums ${
-                          mode === 'yoy'
-                            ? p.delta > 0
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : p.delta < 0
-                                ? 'text-rose-600 dark:text-rose-400'
-                                : 'text-slate-500'
-                            : 'text-indigo-700 dark:text-cyan-300'
-                        }`}
-                      >
-                        {mode === 'yoy' ? fmtGrowth(p.growth) : fmtCompact(p.cy)}
-                      </span>
-                    </button>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
 
           {/* Mode + Metric */}
           <div className="grid grid-cols-2 gap-2">
@@ -760,84 +637,6 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
           {/* Active Cross-Filter DrillChips */}
           <DrillChips />
 
-          {/* Top-10 Bricks Leaderboard */}
-          <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-800/40">
-            <button
-              type="button"
-              onClick={() => setLeaderboardOpen((o) => !o)}
-              className="flex w-full items-center justify-between px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 hover:bg-slate-100/80 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <span>
-                Top {Math.min(10, topBricks.length)} Bricks (
-                {mode === 'yoy' ? 'YoY Δ' : 'CY'})
-              </span>
-              {leaderboardOpen ? (
-                <ChevronDown className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5" />
-              )}
-            </button>
-            {leaderboardOpen && (
-              <div className="max-h-52 space-y-1.5 overflow-y-auto border-t border-slate-200/80 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
-                {topBricks.length === 0 ? (
-                  <div className="py-3 text-center text-[11px] text-slate-500">
-                    No bricks match current filter.
-                  </div>
-                ) : (
-                  topBricks.map((p, idx) => {
-                    const val = mode === 'yoy' ? p.delta : p.cy;
-                    const neg = val < 0;
-                    const pct = Math.min(100, (Math.abs(val) / maxLb) * 100);
-                    return (
-                      <button
-                        key={p.key}
-                        type="button"
-                        onClick={() => onSelectBrick(p)}
-                        className="block w-full rounded-md px-1.5 py-1 text-left hover:bg-indigo-50 dark:hover:bg-indigo-950/60"
-                      >
-                        <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px]">
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded bg-slate-100 text-[9px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                              {idx + 1}
-                            </span>
-                            <span className="truncate font-semibold">{p.geo.name}</span>
-                          </span>
-                          <span
-                            className={`shrink-0 font-bold tabular-nums ${
-                              mode === 'yoy'
-                                ? neg
-                                  ? 'text-rose-600 dark:text-rose-400'
-                                  : 'text-emerald-600 dark:text-emerald-400'
-                                : neg
-                                  ? 'text-rose-600 dark:text-rose-400'
-                                  : ''
-                            }`}
-                          >
-                            {mode === 'yoy'
-                              ? `${val > 0 ? '+' : val < 0 ? '−' : ''}${fmtCompact(Math.abs(val))}`
-                              : fmtCompact(val)}
-                          </span>
-                        </div>
-                        <div className="h-1 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
-                          <div
-                            className={`h-full rounded-full ${
-                              neg
-                                ? 'bg-rose-500'
-                                : mode === 'yoy'
-                                  ? 'bg-emerald-500'
-                                  : 'bg-blue-600'
-                            }`}
-                            style={{ width: `${pct.toFixed(1)}%` }}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            )}
-          </div>
-
           {/* Basemap Switcher */}
           <div>
             <div className="mb-1 text-[9.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -862,15 +661,7 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
           </div>
 
           {/* Footer Actions */}
-          <div className="grid grid-cols-3 gap-1.5 pt-1">
-            <button
-              type="button"
-              onClick={onFitToData}
-              className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white py-1.5 text-[11px] font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700"
-            >
-              <Maximize2 className="h-3 w-3" />
-              <span>Fit</span>
-            </button>
+          <div className="grid grid-cols-2 gap-1.5 pt-1">
             <button
               type="button"
               onClick={onResetAll}
