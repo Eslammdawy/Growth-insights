@@ -31,6 +31,8 @@ export interface CheckboxMultiSelectProps {
   ariaLabel?: string;
   /** Horizontal alignment of the dropdown popover relative to the trigger. */
   align?: 'left' | 'right';
+  /** Stretch trigger and open dropdown to full container width and scroll popover into view when opened. */
+  fullWidth?: boolean;
 }
 
 const ACCENT_STYLES: Record<
@@ -115,12 +117,22 @@ export const CheckboxMultiSelect: React.FC<CheckboxMultiSelectProps> = ({
   placeholderCount,
   ariaLabel,
   align = 'left',
+  fullWidth = false,
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [draftEmpty, setDraftEmpty] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const tone = ACCENT_STYLES[accent];
+
+  useEffect(() => {
+    if (!fullWidth || !open) return;
+    const rafId = requestAnimationFrame(() => {
+      popoverRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [fullWidth, open]);
 
   const closePopover = useCallback(() => {
     setOpen(false);
@@ -208,7 +220,7 @@ export const CheckboxMultiSelect: React.FC<CheckboxMultiSelectProps> = ({
   };
 
   return (
-    <div ref={ref} className={`relative min-w-0 ${open ? 'z-50' : 'z-10'}`}>
+    <div ref={ref} className={`relative min-w-0 ${fullWidth ? 'w-full' : ''} ${open ? 'z-50' : 'z-10'}`}>
       <div
         className={`flex max-w-full items-center gap-1 rounded-xl border px-2 py-1 text-xs transition-all focus-within:ring-2 ${tone.focusRing} ${
           resolved.isActive
@@ -226,7 +238,10 @@ export const CheckboxMultiSelect: React.FC<CheckboxMultiSelectProps> = ({
           className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap py-0.5 pl-0.5 text-left focus:outline-none"
         >
           <span className="shrink-0 font-medium text-slate-500 dark:text-slate-400">{label}:</span>
-          <span className="min-w-0 max-w-[155px] truncate font-semibold" title={triggerText}>
+          <span
+            className={`min-w-0 truncate font-semibold ${fullWidth ? 'flex-1' : 'max-w-[155px]'}`}
+            title={triggerText}
+          >
             {triggerText}
           </span>
         </button>
@@ -257,7 +272,8 @@ export const CheckboxMultiSelect: React.FC<CheckboxMultiSelectProps> = ({
 
       {open && (
         <div
-          className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full z-50 mt-2 w-72 rounded-2xl border border-indigo-200/90 bg-white/95 p-3 shadow-glass-lg ring-1 ring-indigo-500/15 backdrop-blur-2xl dark:border-indigo-500/40 dark:bg-slate-900/95`}
+          ref={popoverRef}
+          className={`absolute ${fullWidth ? 'left-0 w-full' : `${align === 'right' ? 'right-0' : 'left-0'} w-72`} top-full z-50 mt-2 rounded-2xl border border-indigo-200/90 bg-white/95 p-3 shadow-glass-lg ring-1 ring-indigo-500/15 backdrop-blur-2xl dark:border-indigo-500/40 dark:bg-slate-900/95`}
         >
           <div className="mb-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
             <span className="font-semibold text-slate-700 dark:text-slate-200">
@@ -364,6 +380,7 @@ export const CheckboxMultiSelect: React.FC<CheckboxMultiSelectProps> = ({
                       <span
                         className={`truncate ${checked ? 'font-medium' : 'text-slate-400 dark:text-slate-500'}`}
                         dir="auto"
+                        title={opt}
                       >
                         {opt}
                       </span>

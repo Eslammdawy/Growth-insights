@@ -558,7 +558,7 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
             <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Geography
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-col gap-1.5">
               <SearchableMultiSelect
                 label="Region"
                 scopeBadge="Bricks"
@@ -567,6 +567,7 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
                 onChange={onRegionsChange}
                 placeholder="All Regions"
                 accent="indigo"
+                fullWidth
               />
               <SearchableMultiSelect
                 label="Gov"
@@ -576,6 +577,7 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
                 onChange={onGovsChange}
                 placeholder="All Govs"
                 accent="cyan"
+                fullWidth
               />
             </div>
           </div>
@@ -585,7 +587,7 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
             <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Filters
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-col gap-1.5">
               <SearchableMultiSelect
                 label="Line"
                 scopeBadge="Latest"
@@ -594,6 +596,7 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
                 onChange={(next) => startTransition(() => setLines(next))}
                 placeholder="All Lines"
                 accent="purple"
+                fullWidth
               />
               <SearchableMultiSelect
                 label="Brand"
@@ -603,6 +606,7 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
                 onChange={(next) => startTransition(() => setBrands(next))}
                 placeholder="All Brands"
                 accent="indigo"
+                fullWidth
               />
               <SearchableMultiSelect
                 label="Product"
@@ -612,6 +616,7 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
                 onChange={(next) => startTransition(() => setItems(next))}
                 placeholder="All Products"
                 accent="cyan"
+                fullWidth
               />
               <SearchableMultiSelect
                 label="SubType"
@@ -621,6 +626,7 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
                 onChange={(next) => startTransition(() => setSubTypes(next))}
                 placeholder="All SubTypes"
                 accent="fuchsia"
+                fullWidth
               />
               <CheckboxMultiSelect
                 label="Distributor"
@@ -630,6 +636,7 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
                 onChange={(next) => startTransition(() => setDistributorFilter(next))}
                 placeholder="All Distributors"
                 accent="emerald"
+                fullWidth
               />
             </div>
           </div>

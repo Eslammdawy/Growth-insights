@@ -1,8 +1,8 @@
 # Worklog & Application Status (`worklog.md`)
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`98/98` across 11 files), `npm run build` (`8.24s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `685/685` sales brick match) all pass with zero errors.
+**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`98/98` across 11 files), `npm run build` (`8.19s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `685/685` sales brick match) all pass with zero errors.
 
 ---
 
@@ -491,15 +491,28 @@
   - Resolved leftover merge conflict markers in `worklog.md` (preserving both `1.42` and `1.43` history entries) and updated `README.md` with auto-fit behavior and the `98`-test suite count.
 - **Files Touched**: `src/lib/mapData.ts`, `src/lib/mapData.test.ts`, `src/pages/MapPage.tsx`, `src/components/map/MapControlPanel.tsx`, `README.md`, `worklog.md`.
 
+### 1.45 Map Control Panel Stacked Filters & Default Street Basemap (2026-12-24)
+- **Opt-In Full-Width Multi-Selects with Auto-Scroll (`src/components/SearchableMultiSelect.tsx`, `src/components/CheckboxMultiSelect.tsx`)**:
+  - Added optional `fullWidth?: boolean` prop (default `false`, preserving existing layouts in `Filters.tsx`, `TopBar.tsx`, and `CustomerDynamics.tsx`).
+  - When `fullWidth` is enabled, stretches root wrapper and trigger value to full container width (lifting the `140px`/`155px` truncation cap), expands the dropdown popover to `left-0 w-full`, adds `title` tooltips on triggers and options, and scrolls the opened popover smoothly into view via `requestAnimationFrame` + optional-chained `scrollIntoView({ block: 'nearest', behavior: 'smooth' })`.
+- **Stacked Geography & Filters Sections (`src/components/map/MapControlPanel.tsx`)**:
+  - Changed both **Geography** (`Region`, `Gov`) and **Filters** (`Line`, `Brand`, `Product`, `SubType`, `Distributor`) containers from `flex flex-wrap gap-1.5` to `flex flex-col gap-1.5` and enabled `fullWidth` on all seven controls so `Gov`, `Brand`, and every other filter open unclipped across the panel width.
+  - Kept the **Period** section (`Quarters`, `Months`) side-by-side (`flex flex-wrap gap-1.5`).
+- **Default Street Basemap (`src/pages/MapPage.tsx`)**:
+  - Replaced `manualBasemap` theme-derived basemap state with `const [basemap, setBasemap] = useState<BasemapKey>('street')` so the map opens on **Street** (CARTO Voyager) in both light and dark UI themes while keeping manual switching to `Light` or `Dark`.
+  - Keyed `buildMapFeatureCollections` bubble contrast off `isDarkBasemap = basemap === 'dark'` (keeping UI `isDark` for `<html class="dark">` and popup tip border styling) so markers maintain crisp contrast on the light-toned `Street` basemap even in dark UI mode.
+- **Documentation Sync (`README.md`, `worklog.md`)**: Documented the stacked full-width map filters, auto-scrolling dropdowns, and default `Street` basemap.
+- **Files Touched**: `src/components/SearchableMultiSelect.tsx`, `src/components/CheckboxMultiSelect.tsx`, `src/components/map/MapControlPanel.tsx`, `src/pages/MapPage.tsx`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
 - **Automated Tests (`npm test`)**: Passed (`98/98` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (4), `exportExcel.test.ts` (7), `scripts/convert.test.ts` (4), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (33), and `mapData.test.ts` (19)).
-- **Production Build (`npm run build`)**: Passed cleanly in `8.24s`.
-  - Main bundle `index-*.js`: `676.98 kB` (`211.68 kB` gzip)
-  - Lazy `MapPage-*.js`: `1,116.75 kB` (`302.39 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
+- **Production Build (`npm run build`)**: Passed cleanly in `8.19s`.
+  - Main bundle `index-*.js`: `677.66 kB` (`211.86 kB` gzip)
+  - Lazy `MapPage-*.js`: `1,116.83 kB` (`302.41 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
   - `GrowthChart-*.js`: `4.91 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.49 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `24.74 kB` (`6.40 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.41 kB` gzip), `data.worker-*.js`: `43.50 kB`.
 - **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,282,052` rows] and LFL-on [`1,190,277` rows] scenarios).
 - **Bricks Conversion (`npm run convert-bricks`)**: Passed (`704` bricks across `6` regions / `27` governorates; `12` co-located groups / `25` overlapping bricks; `685/685` sales bricks matched).

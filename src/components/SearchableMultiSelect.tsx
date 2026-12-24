@@ -21,6 +21,8 @@ export interface MultiSelectProps {
   placeholderCount?: number;
   /** Accessible label for the trigger button. */
   ariaLabel?: string;
+  /** Stretch trigger and open dropdown to full container width and scroll popover into view when opened. */
+  fullWidth?: boolean;
 }
 
 const ACCENT_STYLES: Record<
@@ -80,11 +82,21 @@ export const SearchableMultiSelect: React.FC<MultiSelectProps> = ({
   optionCounts,
   placeholderCount,
   ariaLabel,
+  fullWidth = false,
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const ref = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const tone = ACCENT_STYLES[accent];
+
+  useEffect(() => {
+    if (!fullWidth || !open) return;
+    const rafId = requestAnimationFrame(() => {
+      popoverRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [fullWidth, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -115,8 +127,15 @@ export const SearchableMultiSelect: React.FC<MultiSelectProps> = ({
     else onChange([...selected, opt]);
   };
 
+  const triggerText =
+    selected.length === 0
+      ? `${placeholder} (${(placeholderCount ?? options.length).toLocaleString('en-US')})`
+      : selected.length === 1
+        ? selected[0]
+        : `${selected.length} of ${options.length}`;
+
   return (
-    <div ref={ref} className={`relative min-w-0 ${open ? 'z-50' : 'z-10'}`}>
+    <div ref={ref} className={`relative min-w-0 ${fullWidth ? 'w-full' : ''} ${open ? 'z-50' : 'z-10'}`}>
       <div
         className={`flex max-w-full items-center gap-1 rounded-xl border px-2 py-1 text-xs transition-all focus-within:ring-2 focus-within:ring-indigo-500 ${
           selected.length > 0
@@ -134,12 +153,11 @@ export const SearchableMultiSelect: React.FC<MultiSelectProps> = ({
           className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap py-0.5 pl-0.5 text-left focus:outline-none"
         >
           <span className="shrink-0 font-medium text-slate-500 dark:text-slate-400">{label}:</span>
-          <span className="min-w-0 max-w-[140px] truncate font-semibold">
-            {selected.length === 0
-              ? `${placeholder} (${(placeholderCount ?? options.length).toLocaleString('en-US')})`
-              : selected.length === 1
-                ? selected[0]
-                : `${selected.length} of ${options.length}`}
+          <span
+            className={`min-w-0 truncate font-semibold ${fullWidth ? 'flex-1' : 'max-w-[140px]'}`}
+            title={triggerText}
+          >
+            {triggerText}
           </span>
         </button>
         {selected.length > 0 && (
@@ -168,7 +186,10 @@ export const SearchableMultiSelect: React.FC<MultiSelectProps> = ({
       </div>
 
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-2 w-72 rounded-2xl border border-indigo-200/90 bg-white/95 p-3 shadow-glass-lg ring-1 ring-indigo-500/15 backdrop-blur-2xl dark:border-indigo-500/40 dark:bg-slate-900/95">
+        <div
+          ref={popoverRef}
+          className={`absolute left-0 top-full z-50 mt-2 ${fullWidth ? 'w-full' : 'w-72'} rounded-2xl border border-indigo-200/90 bg-white/95 p-3 shadow-glass-lg ring-1 ring-indigo-500/15 backdrop-blur-2xl dark:border-indigo-500/40 dark:bg-slate-900/95`}
+        >
           <div className="mb-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
             <span className="font-semibold text-slate-700 dark:text-slate-200">
               {label}{' '}
@@ -222,7 +243,7 @@ export const SearchableMultiSelect: React.FC<MultiSelectProps> = ({
                         : 'text-slate-700 hover:bg-indigo-50/80 dark:text-slate-200 dark:hover:bg-slate-800/80'
                     }`}
                   >
-                    <span className="truncate pr-2" dir="auto">
+                    <span className="truncate pr-2" dir="auto" title={opt}>
                       {opt}
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">

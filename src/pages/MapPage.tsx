@@ -138,7 +138,7 @@ export const MapPage: React.FC = () => {
   const [showHeat, setShowHeat] = useState(false);
   const [selectedRegions, setSelectedRegions] = useState<string[]>([]);
   const [selectedGovs, setSelectedGovs] = useState<string[]>([]);
-  const [manualBasemap, setManualBasemap] = useState<BasemapKey | null>(null);
+  const [basemap, setBasemap] = useState<BasemapKey>('street');
   const [panelOpen, setPanelOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 640 : true,
   );
@@ -208,7 +208,7 @@ export const MapPage: React.FC = () => {
   );
 
   const isDark = theme === 'dark';
-  const basemap: BasemapKey = manualBasemap ?? (isDark ? 'dark' : 'light');
+  const isDarkBasemap = basemap === 'dark';
 
   // Set page title & sync <html class="dark">
   useEffect(() => {
@@ -265,8 +265,8 @@ export const MapPage: React.FC = () => {
         maxPosCy: 0,
       };
     }
-    return buildMapFeatureCollections(reconciled.mapped, mode, isDark);
-  }, [reconciled, mode, isDark]);
+    return buildMapFeatureCollections(reconciled.mapped, mode, isDarkBasemap);
+  }, [reconciled, mode, isDarkBasemap]);
 
   const visibleBricksKey = useMemo(
     () => (reconciled ? getVisibleBricksKey(reconciled.mapped) : ''),
@@ -1213,7 +1213,7 @@ export const MapPage: React.FC = () => {
         }}
         onToggleHeat={() => setShowHeat((v) => !v)}
         basemap={basemap}
-        onBasemapChange={setManualBasemap}
+        onBasemapChange={setBasemap}
         selectedRegions={selectedRegions}
         selectedGovs={selectedGovs}
         onRegionsChange={handleRegionsChange}
