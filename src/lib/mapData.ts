@@ -48,6 +48,7 @@ export interface MappedBrickPoint {
 export interface GeoFilter {
   regions?: string[];
   govs?: string[];
+  territories?: string[];
 }
 
 export function getVisibleBricksKey(points: readonly Pick<MappedBrickPoint, 'key'>[]): string {
@@ -131,13 +132,18 @@ export function reconcileBricks(
     geoFilter?.regions && geoFilter.regions.length > 0 ? new Set(geoFilter.regions) : null;
   const govSet =
     geoFilter?.govs && geoFilter.govs.length > 0 ? new Set(geoFilter.govs) : null;
-  const geoFilterActive = Boolean(regionSet || govSet);
+  const territorySet =
+    geoFilter?.territories && geoFilter.territories.length > 0
+      ? new Set(geoFilter.territories)
+      : null;
+  const geoFilterActive = Boolean(regionSet || govSet || territorySet);
 
   const mapped = geoFilterActive
     ? allMapped.filter(
         (p) =>
           (!regionSet || regionSet.has(p.geo.region)) &&
-          (!govSet || govSet.has(p.geo.gov)),
+          (!govSet || govSet.has(p.geo.gov)) &&
+          (!territorySet || territorySet.has(p.geo.territory)),
       )
     : allMapped;
 

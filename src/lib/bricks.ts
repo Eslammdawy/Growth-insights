@@ -45,6 +45,37 @@ export function buildBrickLookup(catalog: BricksCatalog): Map<string, BrickGeo> 
   return map;
 }
 
+const cmpEn = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
+
+export function govOptionsForRegions(
+  catalog: BricksCatalog,
+  activeRegions?: readonly string[],
+): string[] {
+  if (!activeRegions || activeRegions.length === 0) return catalog.governorates;
+  const set = new Set<string>();
+  for (const r of activeRegions) {
+    for (const g of catalog.regionGovs[r] ?? []) set.add(g);
+  }
+  return [...set].sort(cmpEn);
+}
+
+export function territoryOptionsForGeo(
+  catalog: BricksCatalog,
+  activeRegions?: readonly string[],
+  activeGovs?: readonly string[],
+): string[] {
+  const regionSet = activeRegions && activeRegions.length > 0 ? new Set(activeRegions) : null;
+  const govSet = activeGovs && activeGovs.length > 0 ? new Set(activeGovs) : null;
+  const set = new Set<string>();
+  for (const b of catalog.bricks) {
+    if (!b.territory) continue;
+    if ((!regionSet || regionSet.has(b.region)) && (!govSet || govSet.has(b.gov))) {
+      set.add(b.territory);
+    }
+  }
+  return [...set].sort(cmpEn);
+}
+
 export function isValidBricksCatalog(value: unknown): value is BricksCatalog {
   if (!value || typeof value !== 'object') return false;
   const obj = value as Record<string, unknown>;

@@ -8,7 +8,19 @@ import { useShallow } from 'zustand/react/shallow';
 import { BrickPopupCard } from '../components/map/BrickPopupCard';
 import { MapControlPanel } from '../components/map/MapControlPanel';
 import { MapLegend } from '../components/map/MapLegend';
-import { BricksCatalog, coordKeyOf, loadBricksCatalog } from '../lib/bricks';
+import {
+  BricksCatalog,
+  coordKeyOf,
+  govOptionsForRegions,
+  loadBricksCatalog,
+  territoryOptionsForGeo,
+} from '../lib/bricks';
+import {
+  ALL_CHECKED,
+  CheckboxFilterState,
+  pruneCheckboxFilter,
+  resolveCheckboxFilter,
+} from '../lib/checkboxFilter';
 import {
   BasemapKey,
   createCartoTransformRequest,
@@ -136,8 +148,9 @@ export const MapPage: React.FC = () => {
   const [showBubbles, setShowBubbles] = useState(true);
   const [showClusters, setShowClusters] = useState(false);
   const [showHeat, setShowHeat] = useState(false);
-  const [selectedRegions, setSelectedRegions] = useState<string[]>([]);
-  const [selectedGovs, setSelectedGovs] = useState<string[]>([]);
+  const [regionFilter, setRegionFilter] = useState<CheckboxFilterState>(ALL_CHECKED);
+  const [govFilter, setGovFilter] = useState<CheckboxFilterState>(ALL_CHECKED);
+  const [territoryFilter, setTerritoryFilter] = useState<CheckboxFilterState>(ALL_CHECKED);
   const [basemap, setBasemap] = useState<BasemapKey>('street');
   const [panelOpen, setPanelOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 640 : true,
@@ -246,14 +259,51 @@ export const MapPage: React.FC = () => {
       .catch((err) => setCatalogError(err instanceof Error ? err.message : String(err)));
   }, [loadSampleData]);
 
+  const regionOptions = useMemo(() => catalog?.regions ?? [], [catalog]);
+  const resolvedRegions = useMemo(
+    () => resolveCheckboxFilter(regionFilter, regionOptions),
+    [regionFilter, regionOptions],
+  );
+  const activeRegions = useMemo(
+    () => (resolvedRegions.isActive ? resolvedRegions.checked : []),
+    [resolvedRegions],
+  );
+
+  const govOptions = useMemo(
+    () => (catalog ? govOptionsForRegions(catalog, activeRegions) : []),
+    [catalog, activeRegions],
+  );
+  const resolvedGovs = useMemo(
+    () => resolveCheckboxFilter(govFilter, govOptions),
+    [govFilter, govOptions],
+  );
+  const activeGovs = useMemo(
+    () => (resolvedGovs.isActive ? resolvedGovs.checked : []),
+    [resolvedGovs],
+  );
+
+  const territoryOptions = useMemo(
+    () => (catalog ? territoryOptionsForGeo(catalog, activeRegions, activeGovs) : []),
+    [catalog, activeRegions, activeGovs],
+  );
+  const resolvedTerritories = useMemo(
+    () => resolveCheckboxFilter(territoryFilter, territoryOptions),
+    [territoryFilter, territoryOptions],
+  );
+  const activeTerritories = useMemo(
+    () => (resolvedTerritories.isActive ? resolvedTerritories.checked : []),
+    [resolvedTerritories],
+  );
+
   // Reconcile bricks against report totals
   const reconciled = useMemo(() => {
     if (!result || !catalog) return null;
     return reconcileBricks(result.levels.brick, catalog, metric, {
-      regions: selectedRegions,
-      govs: selectedGovs,
+      regions: activeRegions,
+      govs: activeGovs,
+      territories: activeTerritories,
     });
-  }, [result, catalog, metric, selectedRegions, selectedGovs]);
+  }, [result, catalog, metric, activeRegions, activeGovs, activeTerritories]);
 
   // Build MapLibre FeatureCollections
   const featureData = useMemo(() => {
@@ -297,18 +347,34 @@ export const MapPage: React.FC = () => {
     panelOpen,
   };
 
-  // Prune selected governorates when selected regions change
-  const handleRegionsChange = useCallback(
-    (nextRegions: string[]) => {
-      setSelectedRegions(nextRegions);
-      if (!catalog || nextRegions.length === 0) return;
-      const allowed = new Set<string>();
-      for (const r of nextRegions) {
-        for (const g of catalog.regionGovs[r] ?? []) allowed.add(g);
-      }
-      setSelectedGovs((prev) => prev.filter((g) => allowed.has(g)));
+  // Prune selected governorates & territories when upstream geo filters change
+  const handleRegionFilterChange = useCallback(
+    (nextRegion: CheckboxFilterState) => {
+      setRegionFilter(nextRegion);
+      if (!catalog) return;
+      const nextRegResolved = resolveCheckboxFilter(nextRegion, catalog.regions);
+      const nextActiveRegs = nextRegResolved.isActive ? nextRegResolved.checked : [];
+      const nextGovOpts = govOptionsForRegions(catalog, nextActiveRegs);
+      const nextGov = pruneCheckboxFilter(govFilter, nextGovOpts);
+      setGovFilter(nextGov);
+      const nextGovResolved = resolveCheckboxFilter(nextGov, nextGovOpts);
+      const nextActiveGovs = nextGovResolved.isActive ? nextGovResolved.checked : [];
+      const nextTerrOpts = territoryOptionsForGeo(catalog, nextActiveRegs, nextActiveGovs);
+      setTerritoryFilter((prev) => pruneCheckboxFilter(prev, nextTerrOpts));
     },
-    [catalog],
+    [catalog, govFilter],
+  );
+
+  const handleGovFilterChange = useCallback(
+    (nextGov: CheckboxFilterState) => {
+      setGovFilter(nextGov);
+      if (!catalog) return;
+      const nextGovResolved = resolveCheckboxFilter(nextGov, govOptions);
+      const nextActiveGovs = nextGovResolved.isActive ? nextGovResolved.checked : [];
+      const nextTerrOpts = territoryOptionsForGeo(catalog, activeRegions, nextActiveGovs);
+      setTerritoryFilter((prev) => pruneCheckboxFilter(prev, nextTerrOpts));
+    },
+    [catalog, govOptions, activeRegions],
   );
 
   // Build spiderfy GeoJSON in screen-pixel space for overlapping pins
@@ -1001,8 +1067,9 @@ export const MapPage: React.FC = () => {
 
   const handleResetAll = useCallback(() => {
     resetFilters();
-    setSelectedRegions([]);
-    setSelectedGovs([]);
+    setRegionFilter(ALL_CHECKED);
+    setGovFilter(ALL_CHECKED);
+    setTerritoryFilter(ALL_CHECKED);
     setSpiderCoordKey(null);
     setSelectedPoint(null);
     setPopupLngLat(null);
@@ -1214,10 +1281,12 @@ export const MapPage: React.FC = () => {
         onToggleHeat={() => setShowHeat((v) => !v)}
         basemap={basemap}
         onBasemapChange={setBasemap}
-        selectedRegions={selectedRegions}
-        selectedGovs={selectedGovs}
-        onRegionsChange={handleRegionsChange}
-        onGovsChange={setSelectedGovs}
+        regionFilter={regionFilter}
+        govFilter={govFilter}
+        territoryFilter={territoryFilter}
+        onRegionFilterChange={handleRegionFilterChange}
+        onGovFilterChange={handleGovFilterChange}
+        onTerritoryFilterChange={setTerritoryFilter}
         onResetAll={handleResetAll}
         onExportCsv={handleExportCsv}
         panelOpen={panelOpen}

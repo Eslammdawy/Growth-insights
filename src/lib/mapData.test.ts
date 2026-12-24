@@ -3,8 +3,9 @@ import { resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { AnalysisQuery, GroupRow, analyze, buildMeta } from './aggregate';
-import { BricksCatalog } from './bricks';
+import { BricksCatalog, govOptionsForRegions, territoryOptionsForGeo } from './bricks';
 import { appendCartoKeyIfNeeded, findFirstLabelLayerId, pickClusterTextFont } from './carto';
+import { ALL_CHECKED, pruneCheckboxFilter, resolveCheckboxFilter } from './checkboxFilter';
 import { datasetFromRows, decodeDataset } from './columnar';
 import { TX_TYPES } from './config';
 import {
@@ -307,5 +308,111 @@ describe('map auto-fit helpers', () => {
     expect(computeMapFitPadding(1280, false)).toEqual({ top: 44, bottom: 48, left: 44, right: 44 });
     expect(computeMapFitPadding(390, true)).toEqual({ top: 44, bottom: 110, left: 28, right: 28 });
     expect(computeMapFitPadding(390, false)).toEqual({ top: 44, bottom: 72, left: 28, right: 28 });
+  });
+});
+
+describe('cascading geography filters (Region -> Gov -> Territory)', () => {
+  const GEO_CATALOG: BricksCatalog = {
+    version: 1,
+    generatedAt: '2026-12-24T00:00:00.000Z',
+    sourceFile: 'geo-fixture.xlsx',
+    regions: ['Cairo', 'Alex', 'unknown'],
+    governorates: ['Alexandria', 'Cairo', 'Giza'],
+    regionGovs: {
+      Cairo: ['Cairo', 'Giza'],
+      Alex: ['Alexandria'],
+      unknown: ['Cairo'],
+    },
+    bricks: [
+      { key: 'nasr city', name: 'Nasr City', territory: 'Cairo East 1', region: 'Cairo', gov: 'Cairo', lat: 30.05, lon: 31.33 },
+      { key: 'faisal cairo', name: 'Faisal Cairo', territory: 'Faisal 1', region: 'Cairo', gov: 'Cairo', lat: 30.01, lon: 31.21 },
+      { key: 'faisal giza', name: 'Faisal Giza', territory: 'Faisal 1', region: 'Cairo', gov: 'Giza', lat: 30.0, lon: 31.19 },
+      { key: 'sidi beshr', name: 'Sidi Beshr', territory: 'East Alex 1', region: 'Alex', gov: 'Alexandria', lat: 31.26, lon: 29.99 },
+      { key: 'unknown', name: 'Unknown', territory: 'unknown', region: 'unknown', gov: 'Cairo', lat: 30.04, lon: 31.25 },
+    ],
+  };
+
+  it('derives gov and territory options narrowed by upstream Region and Gov', () => {
+    expect(govOptionsForRegions(GEO_CATALOG)).toEqual(['Alexandria', 'Cairo', 'Giza']);
+    expect(govOptionsForRegions(GEO_CATALOG, ['Cairo'])).toEqual(['Cairo', 'Giza']);
+    expect(govOptionsForRegions(GEO_CATALOG, ['Alex'])).toEqual(['Alexandria']);
+
+    expect(territoryOptionsForGeo(GEO_CATALOG)).toEqual([
+      'Cairo East 1',
+      'East Alex 1',
+      'Faisal 1',
+      'unknown',
+    ]);
+    expect(territoryOptionsForGeo(GEO_CATALOG, ['Cairo'])).toEqual(['Cairo East 1', 'Faisal 1']);
+    expect(territoryOptionsForGeo(GEO_CATALOG, undefined, ['Cairo'])).toEqual([
+      'Cairo East 1',
+      'Faisal 1',
+      'unknown',
+    ]);
+    // Region = Cairo AND Gov = Cairo excludes the region='unknown' brick
+    expect(territoryOptionsForGeo(GEO_CATALOG, ['Cairo'], ['Cairo'])).toEqual([
+      'Cairo East 1',
+      'Faisal 1',
+    ]);
+    expect(territoryOptionsForGeo(GEO_CATALOG, ['Cairo'], ['Giza'])).toEqual(['Faisal 1']);
+  });
+
+  it('applies strict intersection for multi-gov territories while preserving reconciliation totals', () => {
+    const ds = datasetFromRows([
+      { Date: 202601, Line: 'L1', Brand: 'B1', Item: 'I1', MainType: 'Private', SubType: 'Private', Brick: 'Faisal Cairo', Territory: 'Faisal 1', Chain: '', CustomerID: 'C1', CustomerName: 'Ph1', Distributor: 'IBNSINA', TransactionType: 'Sales', Quantity: 10, Value: 1000 },
+      { Date: 202601, Line: 'L1', Brand: 'B1', Item: 'I1', MainType: 'Private', SubType: 'Private', Brick: 'Faisal Giza', Territory: 'Faisal 1', Chain: '', CustomerID: 'C2', CustomerName: 'Ph2', Distributor: 'IBNSINA', TransactionType: 'Sales', Quantity: 20, Value: 2000 },
+      { Date: 202601, Line: 'L1', Brand: 'B1', Item: 'I1', MainType: 'Private', SubType: 'Private', Brick: 'Nasr City', Territory: 'Cairo East 1', Chain: '', CustomerID: 'C3', CustomerName: 'Ph3', Distributor: 'IBNSINA', TransactionType: 'Sales', Quantity: 5, Value: 500 },
+      { Date: 202601, Line: 'L1', Brand: 'B1', Item: 'I1', MainType: 'Private', SubType: 'Private', Brick: 'Ghost', Territory: 'Other', Chain: '', CustomerID: 'C4', CustomerName: 'Ph4', Distributor: 'IBNSINA', TransactionType: 'Sales', Quantity: 3, Value: 300 },
+    ]);
+    const meta = buildMeta(ds);
+    const res = analyze(ds, {
+      period: defaultSelection(meta.availability),
+      txTypes: [...TX_TYPES],
+      line: null,
+      lines: [],
+      brands: [],
+      items: [],
+      mainTypes: [],
+      drill: [],
+    });
+
+    const rec = reconcileBricks(res.levels.brick, GEO_CATALOG, 'value', {
+      regions: ['Cairo'],
+      govs: ['Giza'],
+      territories: ['Faisal 1'],
+    });
+    expect(rec.geoFilterActive).toBe(true);
+    expect(rec.mapped.map((p) => p.geo.name)).toEqual(['Faisal Giza']);
+    expect(rec.mappedSums.cyV).toBe(2000);
+    expectTotalsMatch(rec.reconciledTotalSums, res.totals, 'strict multi-gov intersection');
+  });
+
+  it('prunes cascading CheckboxFilterState across Region -> Gov -> Territory', () => {
+    // Sticky exclude mode preserved when upstream keeps excluded option valid
+    const nextReg = { mode: 'include' as const, values: ['Cairo'] };
+    const regActive = resolveCheckboxFilter(nextReg, GEO_CATALOG.regions).checked;
+    const govOpts = govOptionsForRegions(GEO_CATALOG, regActive);
+    const prevGovExcl = { mode: 'exclude' as const, values: ['Giza'] };
+    const nextGov = pruneCheckboxFilter(prevGovExcl, govOpts);
+    expect(nextGov).toEqual({ mode: 'exclude', values: ['Giza'] });
+
+    const govActive = resolveCheckboxFilter(nextGov, govOpts).checked;
+    const terrOpts = territoryOptionsForGeo(GEO_CATALOG, regActive, govActive);
+    expect(terrOpts).toEqual(['Cairo East 1', 'Faisal 1']);
+    expect(pruneCheckboxFilter({ mode: 'include', values: ['Faisal 1', 'East Alex 1'] }, terrOpts)).toEqual({
+      mode: 'include',
+      values: ['Faisal 1'],
+    });
+
+    // Reset to ALL_CHECKED when upstream invalidates all included values
+    expect(pruneCheckboxFilter({ mode: 'include', values: ['East Alex 1'] }, terrOpts)).toEqual(
+      ALL_CHECKED,
+    );
+    // Reset to ALL_CHECKED when single-territory gov matches the sole option
+    const gizaTerrOpts = territoryOptionsForGeo(GEO_CATALOG, ['Cairo'], ['Giza']);
+    expect(gizaTerrOpts).toEqual(['Faisal 1']);
+    expect(pruneCheckboxFilter({ mode: 'exclude', values: ['Faisal 1'] }, gizaTerrOpts)).toEqual(
+      ALL_CHECKED,
+    );
   });
 });

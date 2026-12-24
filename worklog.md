@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-24
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`98/98` across 11 files), `npm run build` (`8.19s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `685/685` sales brick match) all pass with zero errors.
+**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`101/101` across 11 files), `npm run build` (`8.37s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `685/685` sales brick match) all pass with zero errors.
 
 ---
 
@@ -504,15 +504,26 @@
 - **Documentation Sync (`README.md`, `worklog.md`)**: Documented the stacked full-width map filters, auto-scrolling dropdowns, and default `Street` basemap.
 - **Files Touched**: `src/components/SearchableMultiSelect.tsx`, `src/components/CheckboxMultiSelect.tsx`, `src/components/map/MapControlPanel.tsx`, `src/pages/MapPage.tsx`, `README.md`, `worklog.md`.
 
+### 1.46 Cascading Map Geography Checkbox Filters (Region → Gov → Territory) (2026-12-24)
+- **Cascading Geography Helpers (`src/lib/bricks.ts`)**: Added `govOptionsForRegions(catalog, activeRegions)` and `territoryOptionsForGeo(catalog, activeRegions, activeGovs)` (case-insensitive sorted, derived from `catalog.bricks` without changing `bricks.json` schema).
+- **Strict-Intersection Territory Filtering (`src/lib/mapData.ts`)**: Added optional `territories?: string[]` to `GeoFilter` and applied `Region AND Gov AND Territory` intersection in `reconcileBricks` (so multi-governorate territories like `Faisal 1` respect the active `Gov` filter), keeping `allMappedSums + unmappedSums === result.totals` unchanged.
+- **Unified Excel-Style Checkbox Geography UI (`src/pages/MapPage.tsx`, `src/components/map/MapControlPanel.tsx`)**:
+  - Replaced map-local `selectedRegions` / `selectedGovs` string arrays with `regionFilter`, `govFilter`, and `territoryFilter` (`CheckboxFilterState`, defaulting to `ALL_CHECKED`) and reset all three in `handleResetAll`.
+  - Converted `Region` and `Gov` to `CheckboxMultiSelect` and added `Territory` (`CheckboxMultiSelect`, `accent="emerald"`, `fullWidth`) directly under `Gov` so all three controls share identical Excel-style behavior (all checked by default, uncheck to exclude, `"Only"` button, tri-state Select All / Unselect All, search, `X` clear).
+  - Wired cascading pruning via `pruneCheckboxFilter` when `Region` or `Gov` changes (preserving include/exclude intent and resetting to `ALL_CHECKED` when none or all remain valid).
+- **Tests (`src/lib/mapData.test.ts`)**: Added 3 tests covering `govOptionsForRegions` / `territoryOptionsForGeo` (including excluding `region: 'unknown'` bricks), strict multi-gov intersection reconciliation, and cascading `CheckboxFilterState` pruning (`101/101` tests across 11 files).
+- **Documentation Sync (`README.md`, `worklog.md`)**: Updated the Sales Map controls description and test count.
+- **Files Touched**: `src/lib/bricks.ts`, `src/lib/mapData.ts`, `src/pages/MapPage.tsx`, `src/components/map/MapControlPanel.tsx`, `src/lib/mapData.test.ts`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
-- **Automated Tests (`npm test`)**: Passed (`98/98` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (4), `exportExcel.test.ts` (7), `scripts/convert.test.ts` (4), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (33), and `mapData.test.ts` (19)).
-- **Production Build (`npm run build`)**: Passed cleanly in `8.19s`.
+- **Automated Tests (`npm test`)**: Passed (`101/101` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (4), `exportExcel.test.ts` (7), `scripts/convert.test.ts` (4), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (33), and `mapData.test.ts` (22)).
+- **Production Build (`npm run build`)**: Passed cleanly in `8.37s`.
   - Main bundle `index-*.js`: `677.66 kB` (`211.86 kB` gzip)
-  - Lazy `MapPage-*.js`: `1,116.83 kB` (`302.41 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
-  - `GrowthChart-*.js`: `4.91 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.49 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `24.74 kB` (`6.40 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.41 kB` gzip), `data.worker-*.js`: `43.50 kB`.
+  - Lazy `MapPage-*.js`: `1,118.43 kB` (`302.93 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
+  - `GrowthChart-*.js`: `4.91 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `24.74 kB` (`6.40 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.41 kB` gzip), `data.worker-*.js`: `43.50 kB`.
 - **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,282,052` rows] and LFL-on [`1,190,277` rows] scenarios).
 - **Bricks Conversion (`npm run convert-bricks`)**: Passed (`704` bricks across `6` regions / `27` governorates; `12` co-located groups / `25` overlapping bricks; `685/685` sales bricks matched).

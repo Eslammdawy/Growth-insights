@@ -16,7 +16,11 @@ import {
   itemOptions,
   subTypeOptions,
 } from '../../lib/aggregate';
-import { BricksCatalog } from '../../lib/bricks';
+import {
+  BricksCatalog,
+  govOptionsForRegions,
+  territoryOptionsForGeo,
+} from '../../lib/bricks';
 import { BASEMAP_LABEL, BasemapKey } from '../../lib/carto';
 import { CheckboxFilterState, resolveCheckboxFilter } from '../../lib/checkboxFilter';
 import { fmtCompact, fmtGrowth, fmtMetric, fmtSigned } from '../../lib/format';
@@ -52,10 +56,12 @@ interface MapControlPanelProps {
   onToggleHeat: () => void;
   basemap: BasemapKey;
   onBasemapChange: (bm: BasemapKey) => void;
-  selectedRegions: string[];
-  selectedGovs: string[];
-  onRegionsChange: (next: string[]) => void;
-  onGovsChange: (next: string[]) => void;
+  regionFilter: CheckboxFilterState;
+  govFilter: CheckboxFilterState;
+  territoryFilter: CheckboxFilterState;
+  onRegionFilterChange: (next: CheckboxFilterState) => void;
+  onGovFilterChange: (next: CheckboxFilterState) => void;
+  onTerritoryFilterChange: (next: CheckboxFilterState) => void;
   onResetAll: () => void;
   onExportCsv: () => void;
   panelOpen: boolean;
@@ -76,10 +82,12 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
   onToggleHeat,
   basemap,
   onBasemapChange,
-  selectedRegions,
-  selectedGovs,
-  onRegionsChange,
-  onGovsChange,
+  regionFilter,
+  govFilter,
+  territoryFilter,
+  onRegionFilterChange,
+  onGovFilterChange,
+  onTerritoryFilterChange,
   onResetAll,
   onExportCsv,
   panelOpen,
@@ -194,15 +202,32 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
   );
 
   const regionOptions = useMemo(() => catalog?.regions ?? [], [catalog]);
-  const govOptions = useMemo(() => {
-    if (!catalog) return [];
-    if (selectedRegions.length === 0) return catalog.governorates;
-    const set = new Set<string>();
-    for (const r of selectedRegions) {
-      for (const g of catalog.regionGovs[r] ?? []) set.add(g);
-    }
-    return [...set].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
-  }, [catalog, selectedRegions]);
+  const resolvedRegions = useMemo(
+    () => resolveCheckboxFilter(regionFilter, regionOptions),
+    [regionFilter, regionOptions],
+  );
+  const activeRegions = useMemo(
+    () => (resolvedRegions.isActive ? resolvedRegions.checked : []),
+    [resolvedRegions],
+  );
+
+  const govOptions = useMemo(
+    () => (catalog ? govOptionsForRegions(catalog, activeRegions) : []),
+    [catalog, activeRegions],
+  );
+  const resolvedGovs = useMemo(
+    () => resolveCheckboxFilter(govFilter, govOptions),
+    [govFilter, govOptions],
+  );
+  const activeGovs = useMemo(
+    () => (resolvedGovs.isActive ? resolvedGovs.checked : []),
+    [resolvedGovs],
+  );
+
+  const territoryOptions = useMemo(
+    () => (catalog ? territoryOptionsForGeo(catalog, activeRegions, activeGovs) : []),
+    [catalog, activeRegions, activeGovs],
+  );
 
   const activeCells = useMemo(() => {
     if (!reconciled) return null;
@@ -553,30 +578,46 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
             </div>
           </div>
 
-          {/* Geo Filters (Region -> Governorate) */}
+          {/* Geo Filters (Region -> Governorate -> Territory) */}
           <div className="space-y-1.5">
             <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Geography
             </div>
             <div className="flex flex-col gap-1.5">
-              <SearchableMultiSelect
+              <CheckboxMultiSelect
                 label="Region"
                 scopeBadge="Bricks"
                 options={regionOptions}
-                selected={selectedRegions}
-                onChange={onRegionsChange}
+                value={regionFilter}
+                onChange={onRegionFilterChange}
                 placeholder="All Regions"
                 accent="indigo"
                 fullWidth
               />
-              <SearchableMultiSelect
+              <CheckboxMultiSelect
                 label="Gov"
-                scopeBadge={selectedRegions.length > 0 ? `${selectedRegions.length} Reg` : 'All'}
+                scopeBadge={resolvedRegions.isActive ? `${resolvedRegions.checked.length} Reg` : 'All'}
                 options={govOptions}
-                selected={selectedGovs}
-                onChange={onGovsChange}
+                value={govFilter}
+                onChange={onGovFilterChange}
                 placeholder="All Govs"
                 accent="cyan"
+                fullWidth
+              />
+              <CheckboxMultiSelect
+                label="Territory"
+                scopeBadge={
+                  resolvedGovs.isActive
+                    ? `${resolvedGovs.checked.length} Gov`
+                    : resolvedRegions.isActive
+                      ? `${resolvedRegions.checked.length} Reg`
+                      : 'All'
+                }
+                options={territoryOptions}
+                value={territoryFilter}
+                onChange={onTerritoryFilterChange}
+                placeholder="All Territories"
+                accent="emerald"
                 fullWidth
               />
             </div>
