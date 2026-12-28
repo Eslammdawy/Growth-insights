@@ -23,7 +23,7 @@ import {
 } from '../../lib/bricks';
 import { BASEMAP_LABEL, BasemapKey } from '../../lib/carto';
 import { CheckboxFilterState, resolveCheckboxFilter } from '../../lib/checkboxFilter';
-import { fmtCompact, fmtGrowth, fmtMetric, fmtSigned } from '../../lib/format';
+import { fmtMetric } from '../../lib/format';
 import { MapMode, ReconciledMapData } from '../../lib/mapData';
 import { METRICS, METRIC_LABEL, Metric, metricCells } from '../../lib/metrics';
 import {
@@ -48,12 +48,6 @@ interface MapControlPanelProps {
   reconciled: ReconciledMapData | null;
   mode: MapMode;
   onModeChange: (mode: MapMode) => void;
-  showBubbles: boolean;
-  showClusters: boolean;
-  showHeat: boolean;
-  onToggleBubbles: () => void;
-  onToggleClusters: () => void;
-  onToggleHeat: () => void;
   basemap: BasemapKey;
   onBasemapChange: (bm: BasemapKey) => void;
   regionFilter: CheckboxFilterState;
@@ -74,12 +68,6 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
   reconciled,
   mode,
   onModeChange,
-  showBubbles,
-  showClusters,
-  showHeat,
-  onToggleBubbles,
-  onToggleClusters,
-  onToggleHeat,
   basemap,
   onBasemapChange,
   regionFilter,
@@ -229,11 +217,6 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
     [catalog, activeRegions, activeGovs],
   );
 
-  const activeCells = useMemo(() => {
-    if (!reconciled) return null;
-    return metricCells(reconciled.mappedSums, metric);
-  }, [reconciled, metric]);
-
   const unmappedCells = useMemo(() => {
     if (!reconciled || reconciled.unmapped.length === 0) return null;
     return metricCells(reconciled.unmappedSums, metric);
@@ -284,28 +267,10 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
                 <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-500" title="Updating…" />
               )}
             </div>
-            {/* Desktop subtitle / Mobile collapsed KPI peek */}
+            {/* Period banner */}
             {result && (
               <div className="truncate text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                <span className={panelOpen ? 'inline' : 'hidden sm:inline'}>
-                  {result.period.banner}
-                </span>
-                {!panelOpen && activeCells && (
-                  <span className="inline font-semibold tabular-nums sm:hidden">
-                    {mappedPoints.length} bricks · {fmtCompact(activeCells.cy)} ·{' '}
-                    <span
-                      className={
-                        activeCells.delta > 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : activeCells.delta < 0
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : ''
-                      }
-                    >
-                      {fmtGrowth(activeCells.growth)}
-                    </span>
-                  </span>
-                )}
+                {result.period.banner}
               </div>
             )}
           </div>
@@ -352,81 +317,6 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
       {/* Body */}
       {panelOpen && (
         <div className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 pb-24 pt-2.5 sm:pb-4">
-          {/* KPI Strip */}
-          <div className="grid grid-cols-4 gap-1.5">
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 px-2 py-1.5 dark:border-slate-800 dark:bg-slate-800/60">
-              <div className="text-[8.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Bricks
-              </div>
-              <div className="mt-0.5 text-xs font-extrabold tabular-nums">
-                {mappedPoints.length.toLocaleString('en-US')}
-              </div>
-            </div>
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 px-2 py-1.5 dark:border-slate-800 dark:bg-slate-800/60">
-              <div className="text-[8.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                CY
-              </div>
-              <div
-                className={`mt-0.5 truncate text-xs font-extrabold tabular-nums ${
-                  activeCells && activeCells.cy < 0 ? 'text-rose-600 dark:text-rose-400' : ''
-                }`}
-                title={activeCells ? fmtMetric(activeCells.cy, metric) : undefined}
-              >
-                {activeCells ? fmtCompact(activeCells.cy) : '–'}
-              </div>
-            </div>
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 px-2 py-1.5 dark:border-slate-800 dark:bg-slate-800/60">
-              <div className="text-[8.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                YoY Δ
-              </div>
-              <div
-                className={`mt-0.5 truncate text-xs font-extrabold tabular-nums ${
-                  activeCells && activeCells.delta > 0
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : activeCells && activeCells.delta < 0
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : ''
-                }`}
-                title={activeCells ? fmtSigned(activeCells.delta, metric) : undefined}
-              >
-                {activeCells
-                  ? `${activeCells.delta > 0 ? '+' : activeCells.delta < 0 ? '−' : ''}${fmtCompact(Math.abs(activeCells.delta))}`
-                  : '–'}
-              </div>
-            </div>
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 px-2 py-1.5 dark:border-slate-800 dark:bg-slate-800/60">
-              <div className="text-[8.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                YoY %
-              </div>
-              <div
-                className={`mt-0.5 text-xs font-extrabold tabular-nums ${
-                  activeCells && (activeCells.status === 'growing' || activeCells.status === 'new')
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : activeCells && (activeCells.status === 'declining' || activeCells.status === 'lost')
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : ''
-                }`}
-              >
-                {activeCells ? fmtGrowth(activeCells.growth) : '–'}
-              </div>
-            </div>
-          </div>
-
-          {/* Unmapped / Geo reconciliation notice */}
-          {reconciled && unmappedCells && (
-            <div className="flex items-start gap-1.5 rounded-lg border border-amber-300/80 bg-amber-50/90 px-2.5 py-1.5 text-[10.5px] text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/50 dark:text-amber-200">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-              <div className="min-w-0 leading-snug">
-                <strong>{reconciled.unmapped.length} unmapped brick{reconciled.unmapped.length > 1 ? 's' : ''}</strong>{' '}
-                ({unmappedNames}{reconciled.unmapped.length > 3 ? '…' : ''}):{' '}
-                <span className="font-semibold tabular-nums">
-                  {fmtMetric(unmappedCells.cy, metric, metric === 'value')}
-                </span>{' '}
-                CY. Mapped + unmapped = Report total.
-              </div>
-            </div>
-          )}
-
           {/* Mode + Metric */}
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -473,50 +363,20 @@ export const MapControlPanel: React.FC<MapControlPanelProps> = ({
             </div>
           </div>
 
-          {/* Layers (no 2D/3D toggle in v1) */}
-          <div>
-            <div className="mb-1 text-[9.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Layers
+          {/* Unmapped / Geo reconciliation notice */}
+          {reconciled && unmappedCells && (
+            <div className="flex items-start gap-1.5 rounded-lg border border-amber-300/80 bg-amber-50/90 px-2.5 py-1.5 text-[10.5px] text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/50 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <div className="min-w-0 leading-snug">
+                <strong>{reconciled.unmapped.length} unmapped brick{reconciled.unmapped.length > 1 ? 's' : ''}</strong>{' '}
+                ({unmappedNames}{reconciled.unmapped.length > 3 ? '…' : ''}):{' '}
+                <span className="font-semibold tabular-nums">
+                  {fmtMetric(unmappedCells.cy, metric, metric === 'value')}
+                </span>{' '}
+                CY. Mapped + unmapped = Report total.
+              </div>
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                onClick={onToggleBubbles}
-                className={`flex items-center justify-center gap-1.5 rounded-lg border py-1 text-[11px] font-semibold transition-all ${
-                  showBubbles
-                    ? 'border-indigo-400 bg-indigo-50 text-indigo-800 dark:border-indigo-500/70 dark:bg-indigo-950/60 dark:text-cyan-200'
-                    : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
-                }`}
-              >
-                <span className={`h-2 w-2 rounded-full ${showBubbles ? 'bg-indigo-600' : 'bg-slate-300'}`} />
-                Bubbles
-              </button>
-              <button
-                type="button"
-                onClick={onToggleClusters}
-                className={`flex items-center justify-center gap-1.5 rounded-lg border py-1 text-[11px] font-semibold transition-all ${
-                  showClusters
-                    ? 'border-emerald-400 bg-emerald-50 text-emerald-800 dark:border-emerald-500/70 dark:bg-emerald-950/60 dark:text-emerald-200'
-                    : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
-                }`}
-              >
-                <span className={`h-2 w-2 rounded-full ${showClusters ? 'bg-emerald-600' : 'bg-slate-300'}`} />
-                Clusters
-              </button>
-              <button
-                type="button"
-                onClick={onToggleHeat}
-                className={`flex items-center justify-center gap-1.5 rounded-lg border py-1 text-[11px] font-semibold transition-all ${
-                  showHeat
-                    ? 'border-orange-400 bg-orange-50 text-orange-800 dark:border-orange-500/70 dark:bg-orange-950/60 dark:text-orange-200'
-                    : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
-                }`}
-              >
-                <span className={`h-2 w-2 rounded-full ${showHeat ? 'bg-orange-500' : 'bg-slate-300'}`} />
-                Heatmap
-              </button>
-            </div>
-          </div>
+          )}
 
           {/* Period */}
           <div className="space-y-1.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-800/40">

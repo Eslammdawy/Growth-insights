@@ -1,8 +1,8 @@
 # Worklog & Application Status (`worklog.md`)
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-28
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`101/101` across 11 files), `npm run build` (`8.37s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `685/685` sales brick match) all pass with zero errors.
+**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`101/101` across 11 files), `npm run build` (`8.35s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `685/685` sales brick match) all pass with zero errors.
 
 ---
 
@@ -515,15 +515,25 @@
 - **Documentation Sync (`README.md`, `worklog.md`)**: Updated the Sales Map controls description and test count.
 - **Files Touched**: `src/lib/bricks.ts`, `src/lib/mapData.ts`, `src/pages/MapPage.tsx`, `src/components/map/MapControlPanel.tsx`, `src/lib/mapData.test.ts`, `README.md`, `worklog.md`.
 
+### 1.47 Map Control Panel Cleanup — Bubbles-Only View & KPI/Layers Removal (2026-12-28)
+- **Control Panel Streamlining (`src/components/map/MapControlPanel.tsx`)**:
+  - Removed the 4-card KPI strip (`Bricks`, `CY`, `YoY Δ`, `YoY %`), the mobile collapsed KPI peek in the header subtitle (always showing `result.period.banner`), and the **Layers** toggle section (`Bubbles`, `Clusters`, `Heatmap`) along with their props and unused imports/memos (`activeCells`, `fmtCompact`, `fmtGrowth`, `fmtSigned`).
+  - Placed **Mode** (`YoY | CY`) and **Metric** (`Units | Value`) at the very top of the panel body, moving the conditional amber unmapped-bricks notice immediately beneath them (above **Period**).
+- **Bubbles-Only Map Layers (`src/pages/MapPage.tsx`)**:
+  - Removed the unused Clusters and Heatmap MapLibre sources, layers, expressions, state (`showBubbles`, `showClusters`, `showHeat`), event handlers, and `MapControlPanel` layer props, keeping Bubbles + badge glyphs and click-to-spiderfy active at all times (`findFirstLabelLayerId` and `fmtCompact` imports removed; `pickClusterTextFont` and `computeClusterMetrics` kept for badges and hover tooltips).
+  - Left reusable helpers and unit tests in `src/lib/mapData.ts`, `src/lib/carto.ts`, and `src/lib/mapData.test.ts` intact.
+- **Documentation Sync (`README.md`, `worklog.md`)**: Updated the Sales Map Modes/Visuals and Controls descriptions and logged updated build metrics.
+- **Files Touched**: `src/components/map/MapControlPanel.tsx`, `src/pages/MapPage.tsx`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
 - **Automated Tests (`npm test`)**: Passed (`101/101` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (4), `exportExcel.test.ts` (7), `scripts/convert.test.ts` (4), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (33), and `mapData.test.ts` (22)).
-- **Production Build (`npm run build`)**: Passed cleanly in `8.37s`.
+- **Production Build (`npm run build`)**: Passed cleanly in `8.35s`.
   - Main bundle `index-*.js`: `677.66 kB` (`211.86 kB` gzip)
-  - Lazy `MapPage-*.js`: `1,118.43 kB` (`302.93 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
-  - `GrowthChart-*.js`: `4.91 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `24.74 kB` (`6.40 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.41 kB` gzip), `data.worker-*.js`: `43.50 kB`.
+  - Lazy `MapPage-*.js`: `1,108.15 kB` (`300.80 kB` gzip, down `10.28 kB` / `2.13 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
+  - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `24.74 kB` (`6.40 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.41 kB` gzip), `data.worker-*.js`: `43.50 kB`.
 - **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,282,052` rows] and LFL-on [`1,190,277` rows] scenarios).
 - **Bricks Conversion (`npm run convert-bricks`)**: Passed (`704` bricks across `6` regions / `27` governorates; `12` co-located groups / `25` overlapping bricks; `685/685` sales bricks matched).

@@ -24,13 +24,12 @@ import {
 import {
   BasemapKey,
   createCartoTransformRequest,
-  findFirstLabelLayerId,
   getCartoApiKey,
   getCartoStyleUrl,
   getRtlPluginUrl,
   pickClusterTextFont,
 } from '../lib/carto';
-import { fmtCompact, fmtGrowth, fmtMetric, fmtSigned } from '../lib/format';
+import { fmtGrowth, fmtMetric, fmtSigned } from '../lib/format';
 import { getHashSnapshot, serializeHashState, subscribeHash } from '../lib/hashState';
 import {
   MapBubbleProperties,
@@ -48,80 +47,15 @@ import { useDashboardStore } from '../store/useDashboardStore';
 
 const EMPTY_FC: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
-const SRC_HEAT = 'sga-heat-src';
 const SRC_BUBBLES = 'sga-bubbles-src';
-const SRC_CLUSTERS = 'sga-cluster-src';
 const SRC_SPIDER_LEGS = 'sga-spider-legs-src';
 const SRC_SPIDER_PTS = 'sga-spider-pts-src';
 
-const LYR_HEAT = 'sga-heat';
 const LYR_BUBBLES = 'sga-bubbles';
 const LYR_BUBBLES_BADGE = 'sga-bubbles-badge';
-const LYR_CLUSTERS = 'sga-clusters';
-const LYR_CLUSTER_LABEL = 'sga-cluster-label';
-const LYR_UNCLUSTERED = 'sga-unclustered';
-const LYR_UNCLUSTERED_BADGE = 'sga-unclustered-badge';
 const LYR_SPIDER_LEGS = 'sga-spider-legs';
 const LYR_SPIDER_PTS = 'sga-spider-pts';
 const LYR_SPIDER_BADGE = 'sga-spider-badge';
-
-function buildClusterLabelExpr(mode: MapMode): maplibregl.ExpressionSpecification {
-  if (mode === 'cy') {
-    return ['get', 'point_count_abbreviated'];
-  }
-  // Exact weighted YoY % from summed CY and summed PY (never average individual percentages)
-  const diff: maplibregl.ExpressionSpecification = ['-', ['get', 'sumCy'], ['get', 'sumPy']];
-  const absPy: maplibregl.ExpressionSpecification = ['abs', ['get', 'sumPy']];
-  const pct: maplibregl.ExpressionSpecification = ['round', ['*', ['/', diff, absPy], 100]];
-  return [
-    'case',
-    ['all', ['<', absPy, 0.000001], ['<', ['abs', ['get', 'sumCy']], 0.000001]],
-    '0%',
-    ['<', absPy, 0.000001],
-    'New',
-    ['all', ['<', ['abs', ['get', 'sumCy']], 0.000001], ['>', ['get', 'sumPy'], 0]],
-    '−100%',
-    ['>', pct, 0],
-    ['concat', '+', ['to-string', pct], '%'],
-    ['<', pct, 0],
-    ['concat', '−', ['to-string', ['abs', pct]], '%'],
-    '0%',
-  ];
-}
-
-function buildClusterColorExpr(mode: MapMode): maplibregl.ExpressionSpecification {
-  if (mode === 'cy') {
-    return [
-      'case',
-      ['<', ['get', 'sumCy'], 0],
-      '#ef4444',
-      ['>', ['get', 'sumCy'], 0],
-      '#2563eb',
-      '#64748b',
-    ];
-  }
-  const diff: maplibregl.ExpressionSpecification = ['-', ['get', 'sumCy'], ['get', 'sumPy']];
-  return [
-    'case',
-    ['>', diff, 0.000001],
-    '#059669',
-    ['<', diff, -0.000001],
-    '#e11d48',
-    '#64748b',
-  ];
-}
-
-function buildClusterStrokeExpr(mode: MapMode): maplibregl.ExpressionSpecification | string {
-  if (mode === 'cy') {
-    return [
-      'case',
-      ['<', ['get', 'sumCy'], 0],
-      '#991b1b',
-      '#ffffff',
-    ];
-  }
-  return '#ffffff';
-}
 
 function escapeHtml(s: string): string {
   return String(s ?? '')
@@ -145,9 +79,6 @@ export const MapPage: React.FC = () => {
   const [catalog, setCatalog] = useState<BricksCatalog | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [mode, setMode] = useState<MapMode>('yoy');
-  const [showBubbles, setShowBubbles] = useState(true);
-  const [showClusters, setShowClusters] = useState(false);
-  const [showHeat, setShowHeat] = useState(false);
   const [regionFilter, setRegionFilter] = useState<CheckboxFilterState>(ALL_CHECKED);
   const [govFilter, setGovFilter] = useState<CheckboxFilterState>(ALL_CHECKED);
   const [territoryFilter, setTerritoryFilter] = useState<CheckboxFilterState>(ALL_CHECKED);
@@ -329,9 +260,6 @@ export const MapPage: React.FC = () => {
     mode,
     metric,
     featureData,
-    showBubbles,
-    showClusters,
-    showHeat,
     spiderCoordKey,
     panelOpen,
   });
@@ -340,9 +268,6 @@ export const MapPage: React.FC = () => {
     mode,
     metric,
     featureData,
-    showBubbles,
-    showClusters,
-    showHeat,
     spiderCoordKey,
     panelOpen,
   };
@@ -435,64 +360,7 @@ export const MapPage: React.FC = () => {
     if (!map) return;
 
     const styleLayers = map.getStyle()?.layers;
-    const labelBeforeId = findFirstLabelLayerId(styleLayers);
     const clusterFont = pickClusterTextFont(styleLayers);
-    const { showBubbles: sb, showClusters: sc, showHeat: sh, mode: curMode } = latestStateRef.current;
-
-    if (!map.getSource(SRC_HEAT)) {
-      map.addSource(SRC_HEAT, { type: 'geojson', data: EMPTY_FC });
-    }
-    if (!map.getLayer(LYR_HEAT)) {
-      map.addLayer(
-        {
-          id: LYR_HEAT,
-          type: 'heatmap',
-          source: SRC_HEAT,
-          layout: { visibility: sh ? 'visible' : 'none' },
-          paint: {
-            'heatmap-weight': ['get', 'weight'],
-            'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 4, 0.85, 10, 1.85, 14, 2.4],
-            'heatmap-color':
-              curMode === 'yoy'
-                ? [
-                    'interpolate',
-                    ['linear'],
-                    ['heatmap-density'],
-                    0,
-                    'rgba(99, 102, 241, 0)',
-                    0.22,
-                    'rgba(99, 102, 241, 0.45)',
-                    0.48,
-                    'rgba(16, 185, 129, 0.68)',
-                    0.75,
-                    'rgba(245, 158, 11, 0.85)',
-                    1,
-                    'rgba(225, 29, 72, 0.92)',
-                  ]
-                : [
-                    'interpolate',
-                    ['linear'],
-                    ['heatmap-density'],
-                    0,
-                    'rgba(56, 189, 248, 0)',
-                    0.18,
-                    'rgba(56, 189, 248, 0.55)',
-                    0.42,
-                    'rgba(37, 99, 235, 0.72)',
-                    0.68,
-                    'rgba(250, 204, 21, 0.85)',
-                    0.86,
-                    'rgba(249, 115, 22, 0.92)',
-                    1,
-                    'rgba(220, 38, 38, 0.96)',
-                  ],
-            'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 4, 18, 8, 28, 12, 42],
-            'heatmap-opacity': 0.72,
-          },
-        },
-        labelBeforeId,
-      );
-    }
 
     if (!map.getSource(SRC_BUBBLES)) {
       map.addSource(SRC_BUBBLES, { type: 'geojson', data: EMPTY_FC });
@@ -503,7 +371,6 @@ export const MapPage: React.FC = () => {
         type: 'circle',
         source: SRC_BUBBLES,
         layout: {
-          visibility: sb ? 'visible' : 'none',
           'circle-sort-key': ['get', 'sortKey'],
         },
         paint: {
@@ -517,7 +384,6 @@ export const MapPage: React.FC = () => {
     }
     if (!map.getLayer(LYR_BUBBLES_BADGE)) {
       const layout: maplibregl.SymbolLayerSpecification['layout'] = {
-        visibility: sb ? 'visible' : 'none',
         'text-field': ['get', 'badge'],
         'text-size': 12,
         'text-allow-overlap': true,
@@ -529,99 +395,6 @@ export const MapPage: React.FC = () => {
         type: 'symbol',
         source: SRC_BUBBLES,
         filter: ['!=', ['get', 'badge'], ''],
-        layout,
-        paint: {
-          'text-color': ['get', 'badgeColor'],
-        },
-      });
-    }
-
-    if (!map.getSource(SRC_CLUSTERS)) {
-      map.addSource(SRC_CLUSTERS, {
-        type: 'geojson',
-        data: EMPTY_FC,
-        cluster: true,
-        clusterMaxZoom: 12,
-        clusterRadius: 48,
-        clusterProperties: {
-          sumCy: ['+', ['get', 'cy']],
-          sumPy: ['+', ['get', 'py']],
-          sumCyV: ['+', ['get', 'cyV']],
-          sumPyV: ['+', ['get', 'pyV']],
-          sumCyQ: ['+', ['get', 'cyQ']],
-          sumPyQ: ['+', ['get', 'pyQ']],
-        },
-      });
-    }
-    if (!map.getLayer(LYR_CLUSTERS)) {
-      map.addLayer({
-        id: LYR_CLUSTERS,
-        type: 'circle',
-        source: SRC_CLUSTERS,
-        filter: ['has', 'point_count'],
-        layout: { visibility: sc ? 'visible' : 'none' },
-        paint: {
-          'circle-color': buildClusterColorExpr(curMode),
-          'circle-radius': ['step', ['get', 'point_count'], 20, 10, 26, 30, 32],
-          'circle-opacity': 0.92,
-          'circle-stroke-width': 2.2,
-          'circle-stroke-color': buildClusterStrokeExpr(curMode),
-        },
-      });
-    }
-    if (!map.getLayer(LYR_CLUSTER_LABEL)) {
-      const layout: maplibregl.SymbolLayerSpecification['layout'] = {
-        visibility: sc ? 'visible' : 'none',
-        'text-field': buildClusterLabelExpr(curMode),
-        'text-size': 11,
-        'text-allow-overlap': true,
-        'text-ignore-placement': true,
-      };
-      if (clusterFont) layout['text-font'] = clusterFont;
-      map.addLayer({
-        id: LYR_CLUSTER_LABEL,
-        type: 'symbol',
-        source: SRC_CLUSTERS,
-        filter: ['has', 'point_count'],
-        layout,
-        paint: {
-          'text-color': '#ffffff',
-        },
-      });
-    }
-    if (!map.getLayer(LYR_UNCLUSTERED)) {
-      map.addLayer({
-        id: LYR_UNCLUSTERED,
-        type: 'circle',
-        source: SRC_CLUSTERS,
-        filter: ['!', ['has', 'point_count']],
-        layout: {
-          visibility: sc ? 'visible' : 'none',
-          'circle-sort-key': ['get', 'sortKey'],
-        },
-        paint: {
-          'circle-radius': ['get', 'radius'],
-          'circle-color': ['get', 'fillColor'],
-          'circle-opacity': ['get', 'fillOpacity'],
-          'circle-stroke-color': ['get', 'strokeColor'],
-          'circle-stroke-width': ['get', 'strokeWidth'],
-        },
-      });
-    }
-    if (!map.getLayer(LYR_UNCLUSTERED_BADGE)) {
-      const layout: maplibregl.SymbolLayerSpecification['layout'] = {
-        visibility: sc ? 'visible' : 'none',
-        'text-field': ['get', 'badge'],
-        'text-size': 12,
-        'text-allow-overlap': true,
-        'text-ignore-placement': true,
-      };
-      if (clusterFont) layout['text-font'] = clusterFont;
-      map.addLayer({
-        id: LYR_UNCLUSTERED_BADGE,
-        type: 'symbol',
-        source: SRC_CLUSTERS,
-        filter: ['all', ['!', ['has', 'point_count']], ['!=', ['get', 'badge'], '']],
         layout,
         paint: {
           'text-color': ['get', 'badgeColor'],
@@ -686,79 +459,9 @@ export const MapPage: React.FC = () => {
   const syncDataAndVisibility = useCallback(() => {
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current) return;
-    const {
-      featureData: fd,
-      showBubbles: sb,
-      showClusters: sc,
-      showHeat: sh,
-      mode: curMode,
-      spiderCoordKey: spKey,
-    } = latestStateRef.current;
+    const { featureData: fd, spiderCoordKey: spKey } = latestStateRef.current;
 
-    (map.getSource(SRC_HEAT) as maplibregl.GeoJSONSource | undefined)?.setData(fd.heatFC);
     (map.getSource(SRC_BUBBLES) as maplibregl.GeoJSONSource | undefined)?.setData(fd.bubbleFC);
-    (map.getSource(SRC_CLUSTERS) as maplibregl.GeoJSONSource | undefined)?.setData(fd.bubbleFC);
-
-    const setVis = (id: string, visible: boolean) => {
-      if (map.getLayer(id)) {
-        map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
-      }
-    };
-    setVis(LYR_HEAT, sh);
-    setVis(LYR_BUBBLES, sb);
-    setVis(LYR_BUBBLES_BADGE, sb);
-    setVis(LYR_CLUSTERS, sc);
-    setVis(LYR_CLUSTER_LABEL, sc);
-    setVis(LYR_UNCLUSTERED, sc);
-    setVis(LYR_UNCLUSTERED_BADGE, sc);
-
-    if (map.getLayer(LYR_CLUSTERS)) {
-      map.setPaintProperty(LYR_CLUSTERS, 'circle-color', buildClusterColorExpr(curMode));
-      map.setPaintProperty(LYR_CLUSTERS, 'circle-stroke-color', buildClusterStrokeExpr(curMode));
-    }
-    if (map.getLayer(LYR_CLUSTER_LABEL)) {
-      map.setLayoutProperty(LYR_CLUSTER_LABEL, 'text-field', buildClusterLabelExpr(curMode));
-    }
-    if (map.getLayer(LYR_HEAT)) {
-      map.setPaintProperty(
-        LYR_HEAT,
-        'heatmap-color',
-        curMode === 'yoy'
-          ? [
-              'interpolate',
-              ['linear'],
-              ['heatmap-density'],
-              0,
-              'rgba(99, 102, 241, 0)',
-              0.22,
-              'rgba(99, 102, 241, 0.45)',
-              0.48,
-              'rgba(16, 185, 129, 0.68)',
-              0.75,
-              'rgba(245, 158, 11, 0.85)',
-              1,
-              'rgba(225, 29, 72, 0.92)',
-            ]
-          : [
-              'interpolate',
-              ['linear'],
-              ['heatmap-density'],
-              0,
-              'rgba(56, 189, 248, 0)',
-              0.18,
-              'rgba(56, 189, 248, 0.55)',
-              0.42,
-              'rgba(37, 99, 235, 0.72)',
-              0.68,
-              'rgba(250, 204, 21, 0.85)',
-              0.86,
-              'rgba(249, 115, 22, 0.92)',
-              1,
-              'rgba(220, 38, 38, 0.96)',
-            ],
-      );
-    }
-
     updateSpiderfyLayers(spKey);
   }, [updateSpiderfyLayers]);
 
@@ -901,53 +604,12 @@ export const MapPage: React.FC = () => {
     };
 
     bindPointEvents(LYR_BUBBLES, true);
-    bindPointEvents(LYR_UNCLUSTERED, true);
     bindPointEvents(LYR_SPIDER_PTS, false);
-
-    map.on('mouseenter', LYR_CLUSTERS, (e) => {
-      if (!e.features?.length) return;
-      map.getCanvas().style.cursor = 'pointer';
-      const props = e.features[0].properties ?? {};
-      const coords = (e.features[0].geometry as Point).coordinates.slice() as [number, number];
-      const cm = computeClusterMetrics(Number(props.sumPy ?? 0), Number(props.sumCy ?? 0));
-      const { metric: curMetric } = latestStateRef.current;
-      hoverPopup
-        .setLngLat(coords)
-        .setHTML(
-          `<strong>${props.point_count} Bricks</strong><br/>` +
-            `CY: ${escapeHtml(fmtCompact(cm.cy))} · PY: ${escapeHtml(fmtCompact(cm.py))}<br/>` +
-            `YoY: <strong>${escapeHtml(fmtGrowth(cm.growth))}</strong> (${escapeHtml(
-              fmtSigned(cm.delta, curMetric, false),
-            )})`,
-        )
-        .addTo(map);
-    });
-    map.on('mouseleave', LYR_CLUSTERS, () => {
-      map.getCanvas().style.cursor = '';
-      hoverPopup.remove();
-    });
-    map.on('click', LYR_CLUSTERS, async (e) => {
-      const features = map.queryRenderedFeatures(e.point, { layers: [LYR_CLUSTERS] });
-      if (!features.length) return;
-      const clusterId = features[0].properties?.cluster_id;
-      const coords = (features[0].geometry as Point).coordinates.slice() as [number, number];
-      const src = map.getSource(SRC_CLUSTERS) as maplibregl.GeoJSONSource | undefined;
-      if (!src || clusterId === undefined) return;
-      try {
-        const zoom = await src.getClusterExpansionZoom(clusterId);
-        hoverPopup.remove();
-        map.easeTo({ center: coords, zoom: Math.min(zoom + 0.5, 14), duration: 420 });
-      } catch {
-        // Ignore expansion errors
-      }
-    });
 
     // Clear spiderfy / popup on blank map click
     map.on('click', (e) => {
       const hits = map.queryRenderedFeatures(e.point, {
-        layers: [LYR_BUBBLES, LYR_UNCLUSTERED, LYR_CLUSTERS, LYR_SPIDER_PTS].filter((id) =>
-          Boolean(map.getLayer(id)),
-        ),
+        layers: [LYR_BUBBLES, LYR_SPIDER_PTS].filter((id) => Boolean(map.getLayer(id))),
       });
       if (hits.length === 0) {
         setSpiderCoordKey(null);
@@ -1000,7 +662,7 @@ export const MapPage: React.FC = () => {
   useEffect(() => {
     if (!mapReady) return;
     syncDataAndVisibility();
-  }, [mapReady, featureData, showBubbles, showClusters, showHeat, mode, spiderCoordKey, reconciled, syncDataAndVisibility]);
+  }, [mapReady, featureData, mode, spiderCoordKey, reconciled, syncDataAndVisibility]);
 
   // Auto-fit viewport when visible bricks change, Reset is pressed, or desktop panel toggles
   useEffect(() => {
@@ -1261,24 +923,6 @@ export const MapPage: React.FC = () => {
         reconciled={reconciled}
         mode={mode}
         onModeChange={setMode}
-        showBubbles={showBubbles}
-        showClusters={showClusters}
-        showHeat={showHeat}
-        onToggleBubbles={() => {
-          setShowBubbles((v) => {
-            const next = !v;
-            if (next) setShowClusters(false);
-            return next;
-          });
-        }}
-        onToggleClusters={() => {
-          setShowClusters((v) => {
-            const next = !v;
-            if (next) setShowBubbles(false);
-            return next;
-          });
-        }}
-        onToggleHeat={() => setShowHeat((v) => !v)}
         basemap={basemap}
         onBasemapChange={setBasemap}
         regionFilter={regionFilter}
