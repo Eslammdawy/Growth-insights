@@ -6,8 +6,10 @@ import {
   GrowthStatus,
   Metric,
   Sums,
+  activeOtherPeriodMonths,
   contributionPp,
   deriveRow,
+  formatActiveOtherPeriodMarker,
   returnsRateForMetric,
 } from './metrics';
 
@@ -98,17 +100,17 @@ function buildFlatLevelRows(
   parents: GroupRow[],
   itemsByRow: Record<string, GroupRow[]>,
   sortMetric: Metric,
-  tail: (row: GroupRow) => (string | number)[],
+  tail: (row: GroupRow, parent: GroupRow) => (string | number)[],
 ): (string | number)[][] {
   const out: (string | number)[][] = [];
   for (const p of parents) {
     const prefix = flatParentCells(level, p);
     const children = sortRowsByDeltaDesc(itemsByRow[p.id] ?? [], sortMetric);
     if (children.length === 0) {
-      out.push([...prefix, '', '', ...tail(p)]);
+      out.push([...prefix, '', '', ...tail(p, p)]);
       continue;
     }
-    for (const it of children) out.push([...prefix, it.label, it.brand ?? '', ...tail(it)]);
+    for (const it of children) out.push([...prefix, it.label, it.brand ?? '', ...tail(it, p)]);
   }
   return out;
 }
@@ -211,10 +213,14 @@ export function exportLevelTableToExcel({
       ]
     : [pyHeader, cyHeader, growthHeader, pctHeader, contribHeader, 'Status'];
 
-  const headers = [...flatLevelPrefixHeaders(level, label), ...metricTailHeaders];
+  const showMarker =
+    level === 'customer' && rows.some((r) => Boolean(activeOtherPeriodMonths(r, metric)));
+  const prefixHeaders = flatLevelPrefixHeaders(level, label);
+  const headers = showMarker
+    ? [...prefixHeaders, ...metricTailHeaders, 'Marker']
+    : [...prefixHeaders, ...metricTailHeaders];
 
-  const tailLen = metricTailHeaders.length;
-  const pyColIdx = headers.length - tailLen;
+  const pyColIdx = prefixHeaders.length;
   const cyColIdx = pyColIdx + 1;
   const deltaColIdx = pyColIdx + 2;
   const growthColIdx = pyColIdx + 3;
@@ -223,18 +229,23 @@ export function exportLevelTableToExcel({
   const returnsColIdx = showReturns ? pyColIdx + 6 : -1;
   const returnsPctColIdx = showReturns ? pyColIdx + 7 : -1;
 
-  const buildTail = (row: GroupRow): (string | number)[] => {
+  const buildTail = (row: GroupRow, parent: GroupRow): (string | number)[] => {
     const d = deriveRow(row.sums, metric);
     const growthVal = formatGrowthCell(d.growth);
     const contribVal = formatContribCell(d.delta, totalPy);
     const statusVal = formatStatusLabel(d.status);
-    if (!showReturns) return [d.py, d.cy, d.delta, growthVal, contribVal, statusVal];
-
-    const grossCy = row.gross ? (metric === 'units' ? row.gross.cyQ : row.gross.cyV) : d.cy;
-    const returnsCy = d.cy - grossCy;
-    const retPct = returnsRateForMetric(row.sums, row.gross, metric, 'cy');
-    const retPctCell: number | string = retPct !== null ? retPct / 100 : '–';
-    return [d.py, d.cy, d.delta, growthVal, contribVal, grossCy, returnsCy, retPctCell, statusVal];
+    const base: (string | number)[] = !showReturns
+      ? [d.py, d.cy, d.delta, growthVal, contribVal, statusVal]
+      : (() => {
+          const grossCy = row.gross ? (metric === 'units' ? row.gross.cyQ : row.gross.cyV) : d.cy;
+          const returnsCy = d.cy - grossCy;
+          const retPct = returnsRateForMetric(row.sums, row.gross, metric, 'cy');
+          const retPctCell: number | string = retPct !== null ? retPct / 100 : '–';
+          return [d.py, d.cy, d.delta, growthVal, contribVal, grossCy, returnsCy, retPctCell, statusVal];
+        })();
+    if (!showMarker) return base;
+    const months = activeOtherPeriodMonths(parent, metric);
+    return [...base, months ? formatActiveOtherPeriodMarker(months) : ''];
   };
 
   const dataRows = buildFlatLevelRows(level, rows, itemsByRow, metric, buildTail);
@@ -291,8 +302,9 @@ export function exportDefectorWatchlistToExcel({
   const wb = XLSX.utils.book_new();
   const metricSuffix = metric === 'units' ? 'Units' : 'EGP';
   const hasItems = customers.some((c) => c.items && c.items.length > 0);
+  const showMarker = customers.some((c) => Boolean(activeOtherPeriodMonths(c.row, metric)));
 
-  const headers = hasItems
+  const baseHeaders = hasItems
     ? [
         'Customer ID',
         'Customer Name / Item',
@@ -312,14 +324,17 @@ export function exportDefectorWatchlistToExcel({
         'Contrib. %',
       ];
 
-  const pyColIdx = headers.length - 2;
-  const contribColIdx = headers.length - 1;
+  const pyColIdx = baseHeaders.length - 2;
+  const contribColIdx = baseHeaders.length - 1;
+  const headers = showMarker ? [...baseHeaders, 'Marker'] : baseHeaders;
   const dataRows: (string | number)[][] = [];
 
   for (const c of customers) {
     const contribVal: number | string = c.contribPp !== null && Number.isFinite(c.contribPp) ? c.contribPp : '–';
+    const months = showMarker ? activeOtherPeriodMonths(c.row, metric) : undefined;
+    const markerCell = months ? formatActiveOtherPeriodMarker(months) : '';
     if (hasItems) {
-      dataRows.push([
+      const custRow: (string | number)[] = [
         c.row.customerId ?? '',
         c.row.label,
         c.row.brick ?? '',
@@ -328,22 +343,28 @@ export function exportDefectorWatchlistToExcel({
         '',
         c.pyVal,
         contribVal,
-      ]);
+      ];
+      if (showMarker) custRow.push(markerCell);
+      dataRows.push(custRow);
       if (c.items) {
         for (const it of c.items) {
           const itPy = metric === 'units' ? it.sums.pyQ : it.sums.pyV;
-          dataRows.push(['', `  ${it.label}`, '', '', 'Item', it.brand ?? '', itPy, '–']);
+          const itemRow: (string | number)[] = ['', `  ${it.label}`, '', '', 'Item', it.brand ?? '', itPy, '–'];
+          if (showMarker) itemRow.push('');
+          dataRows.push(itemRow);
         }
       }
     } else {
-      dataRows.push([
+      const custRow: (string | number)[] = [
         c.row.customerId ?? '',
         c.row.label,
         c.row.brick ?? '',
         c.row.subType ?? '',
         c.pyVal,
         contribVal,
-      ]);
+      ];
+      if (showMarker) custRow.push(markerCell);
+      dataRows.push(custRow);
     }
   }
 
@@ -463,11 +484,22 @@ export function exportAllLevelsToExcel({
   for (const level of levels) {
     const label = LEVEL_LABEL[level];
     const prefixHeaders = flatLevelPrefixHeaders(level, label);
-    const headers = [...prefixHeaders, ...metricTailHeaders];
+    const topList = sortRowsByDeltaDesc(levelsData[level] ?? [], metric);
+    const showMarker =
+      level === 'customer' && topList.some((r) => Boolean(activeOtherPeriodMonths(r, metric)));
+    const headers = showMarker
+      ? [...prefixHeaders, ...metricTailHeaders, 'Marker']
+      : [...prefixHeaders, ...metricTailHeaders];
     const pLen = prefixHeaders.length;
 
-    const topList = sortRowsByDeltaDesc(levelsData[level] ?? [], metric);
-    const dataRows = buildFlatLevelRows(level, topList, itemsByLevel[level] ?? {}, metric, buildTailCells);
+    const buildRowTail = (row: GroupRow, parent: GroupRow): (string | number)[] => {
+      const baseTail = buildTailCells(row);
+      if (!showMarker) return baseTail;
+      const months = activeOtherPeriodMonths(parent, metric);
+      return [...baseTail, months ? formatActiveOtherPeriodMarker(months) : ''];
+    };
+
+    const dataRows = buildFlatLevelRows(level, topList, itemsByLevel[level] ?? {}, metric, buildRowTail);
 
     const ws = XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
     const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');

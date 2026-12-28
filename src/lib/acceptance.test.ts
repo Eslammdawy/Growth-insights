@@ -25,14 +25,19 @@ import {
   sumRows,
 } from './aggregate';
 import {
+  ACTIVE_OTHER_PERIOD_LABEL,
   CUSTOMER_SEGMENTS,
   METRICS,
+  activeOtherPeriodMonths,
   classifyCustomerSegment,
   computeCustomerInsightsForMetric,
   contributionPp,
   decomposePriceVolume,
   deriveReturnsSums,
   deriveRow,
+  formatActiveOtherPeriodMarker,
+  formatActiveOtherPeriodTooltip,
+  formatOtherPeriodMonths,
   growth,
   isReturnsFlagged,
   metricCells,
@@ -2046,5 +2051,160 @@ describe('Acceptance tests (Sales Growth Analyzer)', () => {
     expect(pvmEmpty.priceEffect).toBe(0);
     expect(pvmEmpty.mixEffect).toBe(0);
     expect(pvmEmpty.totalGrowthPp).toBeNull();
+  });
+
+  it('34. Lost customer "Active in another period" marker flags only eligible lost customers without affecting report totals, filterOptions, or segment counts', () => {
+    const mkRow = (overrides: Record<string, unknown>) => ({
+      Date: 202507,
+      Line: 'Line A',
+      Brand: 'Brand A',
+      Item: 'Item A',
+      MainType: 'Private',
+      SubType: 'Private',
+      Brick: 'B1',
+      Territory: 'Cairo',
+      Chain: '',
+      CustomerID: 'C1',
+      CustomerName: 'Cust 1',
+      Distributor: 'Dist 1',
+      TransactionType: 'Sales',
+      Quantity: 10,
+      Value: 1000,
+      ...overrides,
+    });
+
+    // Base rows within Jul–Nov 2025 / Jul–Nov 2026 (overlapping LFL window)
+    const inPeriodRows = [
+      // C1: Lost in Jul–Nov, buys Item A in Feb 2026 & May 2026 -> FLAGGED [202602, 202605]
+      mkRow({ Date: 202507, CustomerID: 'C1', CustomerName: 'Lost Active Both', Quantity: 10, Value: 1000 }),
+      // C2: Lost in Jul–Nov, buys Item A in Feb 2026 (+1000) and returns in Mar 2026 (-200) -> net +800, FLAGGED [202602] only
+      mkRow({ Date: 202507, CustomerID: 'C2', CustomerName: 'Lost Mixed NetPos', Quantity: 10, Value: 1000 }),
+      // C3: Lost in Jul–Nov, buys Feb (+200) and returns Mar (-500) -> net -300, NOT flagged
+      mkRow({ Date: 202507, CustomerID: 'C3', CustomerName: 'Lost Mixed NetNeg', Quantity: 10, Value: 1000 }),
+      // C4: Lost in Jul–Nov, buys Feb (+200) and returns Feb (-200) -> net 0, NOT flagged
+      mkRow({ Date: 202507, CustomerID: 'C4', CustomerName: 'Lost Zero Net', Quantity: 10, Value: 1000 }),
+      // C5: PY < 0 (return-only in PY), CY = 0, buys in Feb 2026 -> NOT flagged (YoY % pill is +100% Growing)
+      mkRow({ Date: 202507, CustomerID: 'C5', CustomerName: 'Neg PY Return', TransactionType: 'Return Sales', Quantity: -5, Value: -500 }),
+      // C6: Lost in Jul–Nov, only other purchase is in PY Dec 2025 -> NOT flagged
+      mkRow({ Date: 202507, CustomerID: 'C6', CustomerName: 'PY Dec Only', Quantity: 10, Value: 1000 }),
+      // C7: Lost in Jul–Nov, buys ONLY Item B in Feb 2026 -> flagged unfiltered, NOT flagged when Item A filter is on
+      mkRow({ Date: 202507, CustomerID: 'C7', CustomerName: 'Different Item', Item: 'Item A', Quantity: 10, Value: 1000 }),
+      // C8: PY Q=5, V=1000, outside CY has Q=+8 net, V=-100 net (Units flagged, Value NOT flagged)
+      mkRow({ Date: 202507, CustomerID: 'C8', CustomerName: 'Units Only Outside', Quantity: 5, Value: 1000 }),
+      // C9: Continuing customer (active in both Jul 2025 and Jul 2026) -> NOT flagged
+      mkRow({ Date: 202507, CustomerID: 'C9', CustomerName: 'Continuing', Quantity: 10, Value: 1000 }),
+      mkRow({ Date: 202607, CustomerID: 'C9', CustomerName: 'Continuing', Quantity: 12, Value: 1200 }),
+    ];
+
+    // Outside-period rows (Jan–Jun 2026 exists only in CY; Dec 2025 only in PY)
+    const outsideRows = [
+      mkRow({ Date: 202602, CustomerID: 'C1', CustomerName: 'Lost Active Both', Quantity: 4, Value: 400 }),
+      mkRow({ Date: 202605, CustomerID: 'C1', CustomerName: 'Lost Active Both', Quantity: 6, Value: 600 }),
+      mkRow({ Date: 202602, CustomerID: 'C2', CustomerName: 'Lost Mixed NetPos', Quantity: 10, Value: 1000 }),
+      mkRow({ Date: 202603, CustomerID: 'C2', CustomerName: 'Lost Mixed NetPos', TransactionType: 'Return Sales', Quantity: -2, Value: -200 }),
+      mkRow({ Date: 202602, CustomerID: 'C3', CustomerName: 'Lost Mixed NetNeg', Quantity: 2, Value: 200 }),
+      mkRow({ Date: 202603, CustomerID: 'C3', CustomerName: 'Lost Mixed NetNeg', TransactionType: 'Return Sales', Quantity: -5, Value: -500 }),
+      mkRow({ Date: 202602, CustomerID: 'C4', CustomerName: 'Lost Zero Net', Quantity: 2, Value: 200 }),
+      mkRow({ Date: 202602, CustomerID: 'C4', CustomerName: 'Lost Zero Net', TransactionType: 'Return Sales', Quantity: -2, Value: -200 }),
+      mkRow({ Date: 202602, CustomerID: 'C5', CustomerName: 'Neg PY Return', Quantity: 5, Value: 500 }),
+      mkRow({ Date: 202512, CustomerID: 'C6', CustomerName: 'PY Dec Only', Quantity: 10, Value: 1000 }),
+      // Item B & Brand B & Dist B appear ONLY in Feb 2026 -> must NOT leak into filterOptions
+      mkRow({ Date: 202602, CustomerID: 'C7', CustomerName: 'Different Item', Item: 'Item B', Brand: 'Brand B', Distributor: 'Dist B', Quantity: 8, Value: 800 }),
+      // Territory Alex appears ONLY on an outside-CY-only customer -> must NOT leak into filterOptions
+      mkRow({ Date: 202602, CustomerID: 'C10', CustomerName: 'Outside Only Cust', Territory: 'Alex', Quantity: 3, Value: 300 }),
+      mkRow({ Date: 202604, CustomerID: 'C8', CustomerName: 'Units Only Outside', Quantity: 10, Value: 200 }),
+      mkRow({ Date: 202604, CustomerID: 'C8', CustomerName: 'Units Only Outside', TransactionType: 'Return Sales', Quantity: -2, Value: -300 }),
+      mkRow({ Date: 202602, CustomerID: 'C9', CustomerName: 'Continuing', Quantity: 5, Value: 500 }),
+    ];
+
+    const dsWithout = datasetFromRows(inPeriodRows);
+    const dsWith = datasetFromRows([...inPeriodRows, ...outsideRows]);
+    const defWith = defaultSelection(buildMeta(dsWith).availability);
+    expect(defWith.likeForLike).toBe(true);
+
+    const resWithout = analyze(dsWithout, baseQuery({ period: defaultSelection(buildMeta(dsWithout).availability) }));
+    const resWith = analyze(dsWith, baseQuery({ period: defWith }));
+
+    // Default LFL view picks only overlapping Jul–Nov (202607 vs 202507 in this fixture)
+    expect(resWith.period.cyPeriods).toEqual([202607]);
+    expect(resWith.period.pyPeriods).toEqual([202507]);
+    expect(resWith.totals).toEqual(resWithout.totals);
+    expect(resWith.customerInsights.byMetric.value.segments.lost.count).toBe(
+      resWithout.customerInsights.byMetric.value.segments.lost.count,
+    );
+    expect(resWith.filterOptions.items).toEqual(resWithout.filterOptions.items);
+
+    // Compare using explicit Jul–Oct (complete overlap in both datasets)
+    const explicitPeriod = { cyYear: 2026, pyYear: 2025, quarter: null, month: null, months: [7, 8, 9, 10], likeForLike: true };
+    const rWithout = analyze(dsWithout, baseQuery({ period: explicitPeriod }));
+    const rWith = analyze(dsWith, baseQuery({ period: explicitPeriod }));
+
+    // Totals, matchedRows, lost counts, and cascading filterOptions stay identical
+    expect(rWith.totals).toEqual(rWithout.totals);
+    expect(rWith.grossTotals).toEqual(rWithout.grossTotals);
+    expect(rWith.matchedRows).toBe(rWithout.matchedRows);
+    expect(rWith.customerInsights.byMetric.value.segments.lost.count).toBe(
+      rWithout.customerInsights.byMetric.value.segments.lost.count,
+    );
+    expect(rWith.customerInsights.byMetric.units.segments.lost.count).toBe(
+      rWithout.customerInsights.byMetric.units.segments.lost.count,
+    );
+    // Item B / Brand B / Dist B / Territory Alex only exist in Feb 2026 -> must not leak into filterOptions
+    expect(rWith.filterOptions.items).toEqual(['Item A']);
+    expect(rWith.filterOptions.brands).toEqual(['Brand A']);
+    expect(rWith.filterOptions.distributors).toEqual(['Dist 1']);
+    expect(rWith.filterOptions.territories).toEqual(['Cairo']);
+
+    // Check default LFL view flags C1 who bought in Feb & May 2026
+    const defByName = new Map(resWith.levels.customer.map((r) => [r.label, r]));
+    const defC1 = defByName.get('Lost Active Both')!;
+    expect(activeOtherPeriodMonths(defC1, 'value')).toEqual([202602, 202605]);
+    expect(formatOtherPeriodMonths([202602, 202605])).toBe('Feb, May 2026');
+    expect(formatActiveOtherPeriodMarker([202602, 202605])).toBe(`${ACTIVE_OTHER_PERIOD_LABEL} (Feb, May 2026)`);
+    expect(formatActiveOtherPeriodTooltip([202602])).toContain('Feb 2026');
+
+    const byName = new Map(rWith.levels.customer.map((r) => [r.label, r]));
+    // C1: flagged [202602, 202605] on both Value and Units
+    expect(activeOtherPeriodMonths(byName.get('Lost Active Both')!, 'value')).toEqual([202602, 202605]);
+    expect(activeOtherPeriodMonths(byName.get('Lost Active Both')!, 'units')).toEqual([202602, 202605]);
+    // C2: positive Feb (+1000) & negative Mar (-200), net +800 > 0 -> only Feb listed
+    expect(activeOtherPeriodMonths(byName.get('Lost Mixed NetPos')!, 'value')).toEqual([202602]);
+    expect(activeOtherPeriodMonths(byName.get('Lost Mixed NetPos')!, 'units')).toEqual([202602]);
+    // C3: net -300 <= 0 -> not flagged
+    expect(byName.get('Lost Mixed NetNeg')!.outsideCyMonthsValue).toBeUndefined();
+    expect(activeOtherPeriodMonths(byName.get('Lost Mixed NetNeg')!, 'value')).toBeUndefined();
+    // C4: net 0 -> not flagged
+    expect(byName.get('Lost Zero Net')!.outsideCyMonthsValue).toBeUndefined();
+    // C5: PY < 0 return-only -> not flagged
+    expect(byName.get('Neg PY Return')!.outsideCyMonthsValue).toBeUndefined();
+    expect(activeOtherPeriodMonths(byName.get('Neg PY Return')!, 'value')).toBeUndefined();
+    // C6: only other purchase in PY Dec 2025 -> not flagged
+    expect(byName.get('PY Dec Only')!.outsideCyMonthsValue).toBeUndefined();
+    // C7: unfiltered, Item B in Feb 2026 flags C7
+    expect(activeOtherPeriodMonths(byName.get('Different Item')!, 'value')).toEqual([202602]);
+    // C8: Units net +8 > 0 (flagged), Value net -100 < 0 (not flagged)
+    expect(activeOtherPeriodMonths(byName.get('Units Only Outside')!, 'units')).toEqual([202604]);
+    expect(activeOtherPeriodMonths(byName.get('Units Only Outside')!, 'value')).toBeUndefined();
+    // C9: Continuing -> not flagged
+    expect(byName.get('Continuing')!.outsideCyMonthsValue).toBeUndefined();
+
+    // With Item A filter active, C7 (who only bought Item B in Feb 2026) is NOT flagged
+    const rItemA = analyze(dsWith, baseQuery({ period: explicitPeriod, items: ['Item A'] }));
+    const byNameItemA = new Map(rItemA.levels.customer.map((r) => [r.label, r]));
+    expect(byNameItemA.get('Different Item')!.outsideCyMonthsValue).toBeUndefined();
+    expect(activeOtherPeriodMonths(byNameItemA.get('Different Item')!, 'value')).toBeUndefined();
+    expect(activeOtherPeriodMonths(byNameItemA.get('Lost Active Both')!, 'value')).toEqual([202602, 202605]);
+
+    // analyzeItems and analyzeAllLevelsItems ignore outside-CY rows (f === 3)
+    const c1Row = byName.get('Lost Active Both')!;
+    const c1Items = analyzeItems(dsWith, baseQuery({ period: explicitPeriod }), { level: 'customer', value: c1Row.value });
+    expect(c1Items).toHaveLength(1);
+    expect(c1Items[0].sums).toEqual({ pyQ: 10, pyV: 1000, cyQ: 0, cyV: 0 });
+    const allItems = analyzeAllLevelsItems(dsWith, baseQuery({ period: explicitPeriod }), ['customer']);
+    expect(allItems.customer[c1Row.id][0].sums).toEqual({ pyQ: 10, pyV: 1000, cyQ: 0, cyV: 0 });
+
+    // Full year (LFL off): all CY months included -> no outside CY months -> nothing flagged
+    const rFull = analyze(dsWith, baseQuery({ period: { cyYear: 2026, pyYear: 2025, quarter: null, month: null, likeForLike: false } }));
+    expect(rFull.levels.customer.every((r) => !r.outsideCyMonthsValue && !r.outsideCyMonthsUnits)).toBe(true);
   });
 });

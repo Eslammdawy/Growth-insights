@@ -4,6 +4,7 @@
  * All functions are pure and operate on aggregated sums only.
  */
 import { EPSILON, GROWTH_BAND, RETURNS_FLAG_FACTOR, RETURNS_MIN_GROSS } from './config';
+import { MONTH_ABBR, monthOf, yearOf } from './periods';
 
 export type Metric = 'units' | 'value';
 export const METRICS: Metric[] = ['units', 'value'];
@@ -523,6 +524,69 @@ export function isRowReturnsFlagged(
   const rowRate = returnsRateForMetric(rowNet, rowGross, metric, 'cy');
   if (rowRate === null) return false;
   return rowRate > RETURNS_FLAG_FACTOR * portfolioRatePct;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lost Customer "Active in another period" Marker Helpers
+// ---------------------------------------------------------------------------------------------
+
+export const ACTIVE_OTHER_PERIOD_LABEL = 'Active in another period';
+
+/**
+ * Returns the outside-selection CY months (`YYYYMM[]`) for a customer row only when
+ * that row is Lost (`PY > 0` and `CY = 0`, matching `growth(py, cy).kind === 'lost'`)
+ * for the active metric.
+ */
+export function activeOtherPeriodMonths(
+  row: {
+    sums: Sums;
+    outsideCyMonthsUnits?: readonly number[];
+    outsideCyMonthsValue?: readonly number[];
+  },
+  metric: Metric,
+): readonly number[] | undefined {
+  const { py, cy } = metricPair(row.sums, metric);
+  if (growth(py, cy).kind !== 'lost') return undefined;
+  const months = metric === 'units' ? row.outsideCyMonthsUnits : row.outsideCyMonthsValue;
+  return months && months.length > 0 ? months : undefined;
+}
+
+/**
+ * Formats sorted `YYYYMM` periods as compact human-readable month labels grouped by year
+ * (e.g. `[202602]` -> `'Feb 2026'`, `[202602, 202605]` -> `'Feb, May 2026'`).
+ */
+export function formatOtherPeriodMonths(periods: readonly number[]): string {
+  const unique = [...new Set(periods)].filter((p) => Number.isFinite(p)).sort((a, b) => a - b);
+  if (unique.length === 0) return '';
+  const byYear = new Map<number, string[]>();
+  for (const p of unique) {
+    const y = yearOf(p);
+    const m = monthOf(p);
+    const abbr = MONTH_ABBR[m - 1];
+    if (!abbr) continue;
+    let list = byYear.get(y);
+    if (!list) byYear.set(y, (list = []));
+    list.push(abbr);
+  }
+  const parts: string[] = [];
+  for (const [y, abbrs] of byYear) {
+    parts.push(`${abbrs.join(', ')} ${y}`);
+  }
+  return parts.join('; ');
+}
+
+/** Formats the Excel Marker column cell value for a flagged customer. */
+export function formatActiveOtherPeriodMarker(periods: readonly number[]): string {
+  const formatted = formatOtherPeriodMonths(periods);
+  return formatted ? `${ACTIVE_OTHER_PERIOD_LABEL} (${formatted})` : '';
+}
+
+/** Formats the badge tooltip listing outside-selection CY months. */
+export function formatActiveOtherPeriodTooltip(periods: readonly number[]): string {
+  const formatted = formatOtherPeriodMonths(periods);
+  return formatted
+    ? `Active in other current-year months outside the selection: ${formatted}`
+    : ACTIVE_OTHER_PERIOD_LABEL;
 }
 
 

@@ -11,9 +11,12 @@ import {
 import { GroupRow, ItemTarget, Level } from '../lib/aggregate';
 import { fmtGrowth, fmtMetric, fmtPct, fmtPp, fmtSigned } from '../lib/format';
 import {
+  ACTIVE_OTHER_PERIOD_LABEL,
   DerivedRow,
   Metric,
+  activeOtherPeriodMonths,
   contributionPp,
+  formatActiveOtherPeriodTooltip,
   isRowReturnsFlagged,
   returnsRateForMetric,
 } from '../lib/metrics';
@@ -150,6 +153,10 @@ export const LevelTableRow = React.memo<LevelTableRowProps>(function LevelTableR
   const barWidth = Math.min(100, Math.round((Math.abs(d.delta) / maxMag) * 100));
   const contribPp = contributionPp(d.delta, totalPy);
   const contribHalfWidth = Math.min(50, Math.round((Math.abs(d.delta) / maxMag) * 50));
+  const otherPeriodMonths =
+    level === 'customer' && kind === 'row' && depth === 0
+      ? activeOtherPeriodMonths(r, metric)
+      : undefined;
 
   return (
     <tr
@@ -192,6 +199,14 @@ export const LevelTableRow = React.memo<LevelTableRowProps>(function LevelTableR
             <span className="truncate" dir="auto" title={r.label}>
               {r.label}
             </span>
+            {otherPeriodMonths && (
+              <span
+                title={formatActiveOtherPeriodTooltip(otherPeriodMonths)}
+                className="shrink-0 cursor-help rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-500/30 dark:bg-amber-500/20 dark:text-amber-300"
+              >
+                {ACTIVE_OTHER_PERIOD_LABEL}
+              </span>
+            )}
             {isItem && r.brand && (
               <span className="shrink-0 truncate rounded bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-medium text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300" dir="auto">
                 {r.brand}

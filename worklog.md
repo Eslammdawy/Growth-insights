@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-28
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `main`) — `tsc --noEmit`, Vitest (`108/108` across 11 files), `npm run build` (`8.79s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `684/684` sales brick match) all pass with zero errors.
+**Status**: Healthy (branch `main`) — `tsc --noEmit`, Vitest (`110/110` across 11 files), `npm run build` (`7.91s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `684/684` sales brick match) all pass with zero errors.
 
 ---
 
@@ -562,15 +562,28 @@
 - **Documentation Sync (`README.md`, `worklog.md`)**: Updated production workbook list, row counts, `sales.json.gz` size, overlap warning, asymmetric LFL period behavior, and `108`-test count.
 - **Files Touched**: `scripts/workbooks.ts`, `scripts/convert.test.ts`, `src/lib/periods.ts`, `src/lib/periods.test.ts`, `README.md`, `worklog.md` (`public/data/sales.json.gz`, `public/data/bricks.json`, and `dist/` are git-ignored outputs).
 
+### 1.51 Lost Customer "Active in Another Period" Marker (2026-12-28)
+- **Metric Helpers (`src/lib/metrics.ts`)**: Added `ACTIVE_OTHER_PERIOD_LABEL`, `activeOtherPeriodMonths(row, metric)` (returning outside-CY `YYYYMM[]` only when `growth(py, cy).kind === 'lost'`, i.e. `PY > 0` and `CY = 0`), `formatOtherPeriodMonths`, `formatActiveOtherPeriodMarker`, and `formatActiveOtherPeriodTooltip`.
+- **Isolated Engine Tracking (`src/lib/aggregate.ts`)**:
+  - Extended `GroupRow` with optional `outsideCyMonthsUnits` / `outsideCyMonthsValue`, populated only for flagged lost customers.
+  - Marked outside-selection CY rows as `pflag = 3` (tracked only when `hasOutsideCy` is true) and handled them in an isolated branch checking solely the non-period filter masks — never touching `totals`, `grossTotals`, `months`, `levels` sums, `lines`, `matchedRows`, `customerInsights`, or cascading `filterOptions`.
+  - Tightened `analyzeItems` and `analyzeAllLevelsItems` guards from `if (!f)` to `if (f !== 1 && f !== 2)` so outside-CY rows never enter item breakdowns.
+  - Left `src/lib/periods.ts`, segment counts, retention metrics, status filter options, and Customer table search unchanged.
+- **UI Badges (`src/components/LevelTableRow.tsx`, `src/components/CustomerDynamics.tsx`)**: Added an amber `"Active in another period"` pill with a tooltip listing positive-net outside-CY months (inline next to the customer name in the Customer table, and on a compact indented sub-line beneath the customer name in the narrower Defector Watchlist).
+- **Excel Exports (`src/lib/exportExcel.ts`)**: Appended a rightmost `"Marker"` column (only when ≥ 1 exported customer is flagged, without shifting existing columns) with value `"Active in another period (<months>)"` to the Customer Level export (repeated per `Customer × Item` row), the All-Levels export (Customer sheet only, driven by active UI metric), and the Defector Watchlist export (Customer rows only; blank on indented Item rows). Updated `buildFlatLevelRows` to pass `(row, parent)` to its tail builder.
+- **Tests (`src/lib/acceptance.test.ts`, `src/lib/exportExcel.test.ts`)**: Added acceptance test 34 covering default LFL view with H1-only CY months, isolated `filterOptions`/`totals`/Lost counts, mixed positive/negative outside-CY months, zero-net outside-CY months, `PY < 0` exclusion, PY-only other purchases, item-filter scoping, Units vs Value independence, `analyzeItems`/`analyzeAllLevelsItems` isolation, and full-year LFL-off; added Excel export test covering conditional rightmost `"Marker"` column across all three exports (`110/110` tests across 11 files).
+- **Documentation Sync (`README.md`, `worklog.md`)**: Documented the marker in Customer Dynamics, Customer Level, and Excel Export sections and updated the test count.
+- **Files Touched**: `src/lib/metrics.ts`, `src/lib/aggregate.ts`, `src/components/LevelTableRow.tsx`, `src/components/CustomerDynamics.tsx`, `src/lib/exportExcel.ts`, `src/lib/acceptance.test.ts`, `src/lib/exportExcel.test.ts`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
-- **Automated Tests (`npm test`)**: Passed (`108/108` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (5), `exportExcel.test.ts` (7), `scripts/convert.test.ts` (5), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (33), and `mapData.test.ts` (27)).
-- **Production Build (`npm run build`)**: Passed cleanly in `8.79s`.
-  - Main bundle `index-*.js`: `677.67 kB` (`211.86 kB` gzip)
+- **Automated Tests (`npm test`)**: Passed (`110/110` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (5), `exportExcel.test.ts` (8), `scripts/convert.test.ts` (5), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (34), and `mapData.test.ts` (27)).
+- **Production Build (`npm run build`)**: Passed cleanly in `7.91s`.
+  - Main bundle `index-*.js`: `679.13 kB` (`212.48 kB` gzip)
   - Lazy `MapPage-*.js`: `1,110.35 kB` (`301.54 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
-  - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `24.74 kB` (`6.40 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.40 kB` gzip), `data.worker-*.js`: `44.14 kB`.
+  - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `25.07 kB` (`6.49 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.41 kB` gzip), `data.worker-*.js`: `45.12 kB`.
 - **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,979,356` rows] and LFL-on [`1,188,814` rows] scenarios).
 - **Bricks Conversion (`npm run convert-bricks`)**: Passed (`704` bricks across `6` regions / `27` governorates; `8` co-located groups / `17` overlapping bricks; `684/684` sales bricks matched).

@@ -13,6 +13,7 @@
  * in PY so that all products are counted whether they have sales in CY or not.
  */
 import {
+  EPSILON,
   EXCLUDED_DISTRIBUTORS,
   EXPANDABLE_SUBTYPES,
   TxType,
@@ -146,6 +147,9 @@ export interface GroupRow {
   brickOthers?: string[];
   subType?: string;
   subTypeOthers?: string[];
+  /** Customer level: sorted CY YYYYMM months outside the selection with positive net purchases (only set when Lost and total outside CY net > 0). */
+  outsideCyMonthsUnits?: number[];
+  outsideCyMonthsValue?: number[];
   /** Item rows: brand of the item. */
   brand?: string;
 }
@@ -926,8 +930,9 @@ type Masks = [Int32Array, Uint8Array][];
 interface QueryContext {
   p: Prepared;
   period: ResolvedPeriod;
-  /** Per period index: 0 = outside, 1 = PY, 2 = CY */
+  /** Per period index: 0 = outside, 1 = PY, 2 = CY, 3 = outside-selection CY */
   pflag: Uint8Array;
+  hasOutsideCy: boolean;
   monthOfP: Int32Array;
   txAllowed: Uint8Array;
   /** Drill chip filters. */
@@ -955,8 +960,15 @@ function buildContext(ds: Dataset, query: AnalysisQuery): QueryContext {
   const cyS = new Set(period.cyPeriods);
   const pflag = new Uint8Array(p.periods.length);
   const monthOfP = new Int32Array(p.periods.length);
+  const cyYear = query.period.cyYear;
+  let hasOutsideCy = false;
   p.periods.forEach((d, k) => {
-    pflag[k] = cyS.has(d) ? 2 : pyS.has(d) ? 1 : 0;
+    if (cyS.has(d)) pflag[k] = 2;
+    else if (pyS.has(d)) pflag[k] = 1;
+    else if (yearOf(d) === cyYear) {
+      pflag[k] = 3;
+      hasOutsideCy = true;
+    }
     monthOfP[k] = d % 100;
   });
   const txAllowed = new Uint8Array(3);
@@ -1006,6 +1018,7 @@ function buildContext(ds: Dataset, query: AnalysisQuery): QueryContext {
     p,
     period,
     pflag,
+    hasOutsideCy,
     monthOfP,
     txAllowed,
     drillMasks,
@@ -1061,6 +1074,7 @@ export function analyze(ds: Dataset, query: AnalysisQuery): AnalysisResult {
     p,
     period,
     pflag,
+    hasOutsideCy,
     monthOfP,
     txAllowed,
     drillMasks,
@@ -1128,14 +1142,36 @@ export function analyze(ds: Dataset, query: AnalysisQuery): AnalysisResult {
 
   const { qty, val, tx, periodIdx } = p;
   const lineCodes = c.line.codes;
+  const custCodes = c.customer.codes;
   const nd = drillMasks.length;
   const nl = levelAccs.length;
+  const cyYear = query.period.cyYear;
+  const outsideMonthQ = hasOutsideCy ? new Float64Array(c.customer.dict.length * 12) : null;
+  const outsideMonthV = hasOutsideCy ? new Float64Array(c.customer.dict.length * 12) : null;
 
   rows: for (let i = 0; i < p.n; i++) {
     if (!txAllowed[tx[i]]) continue;
     const pk = periodIdx[i];
     const f = pflag[pk];
     if (!f) continue;
+    if (f === 3) {
+      for (let j = 0; j < nd; j++) if (!drillMasks[j][1][drillMasks[j][0][i]]) continue rows;
+      if (mtMask && !mtMask[mtCodes[i]]) continue;
+      if (stMask && !stMask[subCodes[i]]) continue;
+      if (distMask && !distMask[distCodes[i]]) continue;
+      if (terrMask && !terrMask[terrCodes[i]]) continue;
+      if (lineMask && !lineMask[lineCodes[i]]) continue;
+      if (brandMask && !brandMask[brandCodes[i]]) continue;
+      if (itemMask && !itemMask[itemCodes[i]]) continue;
+      const cu = custCodes[i];
+      const m0 = monthOfP[pk] - 1;
+      if (cu > 0 && m0 >= 0 && m0 < 12) {
+        const idx = cu * 12 + m0;
+        outsideMonthQ![idx] += qty[i];
+        outsideMonthV![idx] += val[i];
+      }
+      continue;
+    }
     for (let j = 0; j < nd; j++) if (!drillMasks[j][1][drillMasks[j][0][i]]) continue rows;
 
     // Step 1a: MainType
@@ -1338,6 +1374,31 @@ export function analyze(ds: Dataset, query: AnalysisQuery): AnalysisResult {
         row.subType = info?.subType || UNASSIGNED_LABEL;
         row.brickOthers = info?.brickOthers ?? [];
         row.subTypeOthers = info?.subTypeOthers ?? [];
+        if (outsideMonthQ && outsideMonthV && g > 0) {
+          const base = g * 12;
+          if (growth(row.sums.pyQ, row.sums.cyQ).kind === 'lost') {
+            let totalOutQ = 0;
+            for (let m = 0; m < 12; m++) totalOutQ += outsideMonthQ[base + m];
+            if (totalOutQ > EPSILON) {
+              const monthsQ: number[] = [];
+              for (let m = 0; m < 12; m++) {
+                if (outsideMonthQ[base + m] > EPSILON) monthsQ.push(cyYear * 100 + (m + 1));
+              }
+              if (monthsQ.length > 0) row.outsideCyMonthsUnits = monthsQ;
+            }
+          }
+          if (growth(row.sums.pyV, row.sums.cyV).kind === 'lost') {
+            let totalOutV = 0;
+            for (let m = 0; m < 12; m++) totalOutV += outsideMonthV[base + m];
+            if (totalOutV > EPSILON) {
+              const monthsV: number[] = [];
+              for (let m = 0; m < 12; m++) {
+                if (outsideMonthV[base + m] > EPSILON) monthsV.push(cyYear * 100 + (m + 1));
+              }
+              if (monthsV.length > 0) row.outsideCyMonthsValue = monthsV;
+            }
+          }
+        }
       }
       rowsOut.push(row);
     }
@@ -1493,7 +1554,7 @@ export function analyzeItems(ds: Dataset, query: AnalysisQuery, target: ItemTarg
     if (chainCode >= 0 && chainCodes[i] !== chainCode) continue;
     if (!txAllowed[tx[i]]) continue;
     const f = pflag[periodIdx[i]];
-    if (!f) continue;
+    if (f !== 1 && f !== 2) continue;
     for (let j = 0; j < nm; j++) if (!masks[j][1][masks[j][0][i]]) continue rows;
     const off = f === 2 ? 2 : 0;
     const it = itemCodes[i];
@@ -1594,7 +1655,7 @@ export function analyzeAllLevelsItems(
   rows: for (let i = 0; i < p.n; i++) {
     if (!txAllowed[tx[i]]) continue;
     const f = pflag[periodIdx[i]];
-    if (!f) continue;
+    if (f !== 1 && f !== 2) continue;
     for (let j = 0; j < nm; j++) if (!masks[j][1][masks[j][0][i]]) continue rows;
 
     const off = f === 2 ? 2 : 0;

@@ -544,4 +544,152 @@ describe('exportLevelTableToExcel', () => {
       appendSheetSpy.mockRestore();
     }
   });
+
+  it('appends Marker column rightmost only when at least one customer is flagged across Customer, All-Levels, and Watchlist exports', () => {
+    const appendSheetSpy = vi.spyOn(XLSX.utils, 'book_append_sheet');
+    try {
+      const flaggedCust: GroupRow = {
+        ...custRow('cust-lost', 'C010', 'Lost Active Co', 'Cairo', 'Private', { pyQ: 20, pyV: 20000, cyQ: 0, cyV: 0 }),
+        outsideCyMonthsValue: [202602, 202605],
+        outsideCyMonthsUnits: [202602],
+      };
+      const normalCust = custRow('cust-ok', 'C011', 'Active Co', 'Giza', 'Private', { pyQ: 10, pyV: 10000, cyQ: 15, cyV: 15000 });
+      const itemsByRow: Record<string, GroupRow[]> = {
+        'cust-lost': [
+          itemRow('cust-lost|A', 'Item A', 'Brand A', { pyQ: 12, pyV: 12000, cyQ: 0, cyV: 0 }),
+          itemRow('cust-lost|B', 'Item B', 'Brand B', { pyQ: 8, pyV: 8000, cyQ: 0, cyV: 0 }),
+        ],
+        'cust-ok': [
+          itemRow('cust-ok|A', 'Item A', 'Brand A', { pyQ: 10, pyV: 10000, cyQ: 15, cyV: 15000 }),
+        ],
+      };
+
+      // 1. Customer Level export WITH flagged customer -> Marker appended as col M
+      exportLevelTableToExcel({
+        level: 'customer',
+        label: 'Customer',
+        rows: [flaggedCust, normalCust],
+        itemsByRow,
+        period: { pyLabel: 'Jul–Nov-25', cyLabel: 'Jul–Nov-26' },
+        metric: 'value',
+        portfolioTotals: { pyQ: 30, pyV: 30000, cyQ: 15, cyV: 15000 },
+      });
+      const [, custWs] = appendSheetSpy.mock.calls[appendSheetSpy.mock.calls.length - 1];
+      const custData = XLSX.utils.sheet_to_json(custWs, { header: 1, defval: '' }) as (string | number)[][];
+      expect(custData[0][11]).toBe('Status');
+      expect(custData[0][12]).toBe('Marker');
+      expect(custData[1][12]).toBe('Active in another period (Feb, May 2026)');
+      expect(custData[2][12]).toBe('Active in another period (Feb, May 2026)');
+      expect(custData[3][12]).toBe('');
+      expect(custWs['J2']?.z).toBe('+0%;-0%;0%');
+      expect(custWs['K2']?.z).toBe('+0"%";-0"%";0"%"');
+      expect(custWs['!autofilter']).toEqual({ ref: 'A1:M4' });
+
+      // 2. Customer Level export WITHOUT flagged customer -> no Marker column
+      exportLevelTableToExcel({
+        level: 'customer',
+        label: 'Customer',
+        rows: [normalCust],
+        itemsByRow,
+        period: { pyLabel: 'Jul–Nov-25', cyLabel: 'Jul–Nov-26' },
+        metric: 'value',
+        portfolioTotals: { pyQ: 10, pyV: 10000, cyQ: 15, cyV: 15000 },
+      });
+      const [, custNoFlagWs] = appendSheetSpy.mock.calls[appendSheetSpy.mock.calls.length - 1];
+      const custNoFlagData = XLSX.utils.sheet_to_json(custNoFlagWs, { header: 1, defval: '' }) as (string | number)[][];
+      expect(custNoFlagData[0]).not.toContain('Marker');
+
+      // 3. All-Levels export -> Marker ONLY on Customer Level sheet, following active metric
+      exportAllLevelsToExcel({
+        levels: TABLE_LEVELS,
+        levelsData: {
+          subtype: [{ id: 'SubType:Private', field: 'SubType', value: 'Private', label: 'Private', sums: { pyQ: 30, pyV: 30000, cyQ: 15, cyV: 15000 }, rowCount: 2 }],
+          distributor: [],
+          chain: [],
+          territory: [{ id: 'Territory:Cairo', field: 'Territory', value: 'Cairo', label: 'Cairo', sums: { pyQ: 30, pyV: 30000, cyQ: 15, cyV: 15000 }, rowCount: 2 }],
+          brick: [],
+          customer: [flaggedCust, normalCust],
+        },
+        itemsByLevel: {
+          subtype: {},
+          distributor: {},
+          chain: {},
+          territory: {},
+          brick: {},
+          customer: itemsByRow,
+        },
+        period: { pyLabel: 'Jul–Nov-25', cyLabel: 'Jul–Nov-26' },
+        metric: 'units',
+        portfolioTotals: { pyQ: 30, pyV: 30000, cyQ: 15, cyV: 15000 },
+      });
+      const allCalls = appendSheetSpy.mock.calls.slice(-4);
+      const subHeaders = (XLSX.utils.sheet_to_json(allCalls[0][1], { header: 1, defval: '' }) as (string | number)[][])[0];
+      const chainHeaders = (XLSX.utils.sheet_to_json(allCalls[1][1], { header: 1, defval: '' }) as (string | number)[][])[0];
+      const terrHeaders = (XLSX.utils.sheet_to_json(allCalls[2][1], { header: 1, defval: '' }) as (string | number)[][])[0];
+      const allCustData = XLSX.utils.sheet_to_json(allCalls[3][1], { header: 1, defval: '' }) as (string | number)[][];
+      expect(subHeaders).not.toContain('Marker');
+      expect(chainHeaders).not.toContain('Marker');
+      expect(terrHeaders).not.toContain('Marker');
+      expect(allCustData[0][allCustData[0].length - 2]).toBe('Status');
+      expect(allCustData[0][allCustData[0].length - 1]).toBe('Marker');
+      // Uses metric: 'units' -> only Feb 2026
+      expect(allCustData[2][allCustData[0].length - 1]).toBe('Active in another period (Feb 2026)');
+      expect(allCustData[3][allCustData[0].length - 1]).toBe('Active in another period (Feb 2026)');
+      expect(allCustData[1][allCustData[0].length - 1]).toBe('');
+
+      // 4. Defector Watchlist WITH items & flagged customer -> Marker on Customer row only, blank on Item rows
+      exportDefectorWatchlistToExcel({
+        customers: [
+          { row: flaggedCust, pyVal: 20000, contribPp: -66.7, items: itemsByRow['cust-lost'] },
+        ],
+        period: { pyLabel: 'Jul–Nov-25', cyLabel: 'Jul–Nov-26' },
+        metric: 'value',
+      });
+      const [, wlItemsWs] = appendSheetSpy.mock.calls[appendSheetSpy.mock.calls.length - 1];
+      const wlItemsData = XLSX.utils.sheet_to_json(wlItemsWs, { header: 1, defval: '' }) as (string | number)[][];
+      expect(wlItemsData[0][wlItemsData[0].length - 1]).toBe('Marker');
+      expect(wlItemsData[1][wlItemsData[0].length - 1]).toBe('Active in another period (Feb, May 2026)');
+      expect(wlItemsData[2][wlItemsData[0].length - 1]).toBe('');
+      expect(wlItemsData[3][wlItemsData[0].length - 1]).toBe('');
+      expect(wlItemsWs['G2']?.z).toBe('#,##0');
+      expect(wlItemsWs['H2']?.z).toBe('+0"%";-0"%";0"%"');
+
+      // 5. Defector Watchlist WITHOUT items & NO flagged customer -> no Marker column
+      exportDefectorWatchlistToExcel({
+        customers: [
+          { row: custRow('cust-pure-lost', 'C012', 'Pure Lost', 'Alex', 'Private', { pyQ: 5, pyV: 5000, cyQ: 0, cyV: 0 }), pyVal: 5000, contribPp: -10 },
+        ],
+        period: { pyLabel: 'Jul–Nov-25', cyLabel: 'Jul–Nov-26' },
+        metric: 'value',
+      });
+      const [, wlNoFlagWs] = appendSheetSpy.mock.calls[appendSheetSpy.mock.calls.length - 1];
+      const wlNoFlagData = XLSX.utils.sheet_to_json(wlNoFlagWs, { header: 1, defval: '' }) as (string | number)[][];
+      expect(wlNoFlagData[0]).not.toContain('Marker');
+
+      // 6. Defector Watchlist WITHOUT items & WITH flagged customer -> Marker rightmost
+      exportDefectorWatchlistToExcel({
+        customers: [
+          { row: flaggedCust, pyVal: 20000, contribPp: -66.7 },
+        ],
+        period: { pyLabel: 'Jul–Nov-25', cyLabel: 'Jul–Nov-26' },
+        metric: 'value',
+      });
+      const [, wlFlatWs] = appendSheetSpy.mock.calls[appendSheetSpy.mock.calls.length - 1];
+      const wlFlatData = XLSX.utils.sheet_to_json(wlFlatWs, { header: 1, defval: '' }) as (string | number)[][];
+      expect(wlFlatData[0]).toEqual([
+        'Customer ID',
+        'Customer Name',
+        'Brick (CY)',
+        'SubType',
+        'PY Lost (Jul–Nov-25) [EGP]',
+        'Contrib. %',
+        'Marker',
+      ]);
+      expect(wlFlatData[1][6]).toBe('Active in another period (Feb, May 2026)');
+      expect(wlFlatWs['E2']?.z).toBe('#,##0');
+      expect(wlFlatWs['F2']?.z).toBe('+0"%";-0"%";0"%"');
+    } finally {
+      appendSheetSpy.mockRestore();
+    }
+  });
 });

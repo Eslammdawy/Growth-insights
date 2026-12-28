@@ -19,14 +19,17 @@ import { GroupRow, ItemTarget } from '../lib/aggregate';
 import { exportDefectorWatchlistToExcel } from '../lib/exportExcel';
 import { fmtGrowth, fmtMetric, fmtPct, fmtPp, fmtSigned } from '../lib/format';
 import {
+  ACTIVE_OTHER_PERIOD_LABEL,
   CUSTOMER_SEGMENTS,
   CUSTOMER_SEGMENT_LABEL,
   CustomerSegment,
   METRIC_LABEL,
+  activeOtherPeriodMonths,
   classifyCustomerSegment,
   computeCustomerInsightsForMetric,
   contributionPp,
   deriveRow,
+  formatActiveOtherPeriodTooltip,
   growth,
   isZero,
   metricPair,
@@ -712,6 +715,7 @@ export const CustomerDynamics: React.FC = () => {
                           {defectors.map(({ row: r, pyVal, contribPp }) => {
                             const isOpen = expandedDefectors.has(r.id);
                             const entry = itemsByRow[r.id];
+                            const otherPeriodMonths = activeOtherPeriodMonths(r, metric);
                             return (
                               <React.Fragment key={r.id}>
                                 <tr
@@ -756,6 +760,16 @@ export const CustomerDynamics: React.FC = () => {
                                         <Filter className="h-3 w-3" />
                                       </button>
                                     </div>
+                                    {otherPeriodMonths && (
+                                      <div className="mt-0.5 pl-5">
+                                        <span
+                                          title={formatActiveOtherPeriodTooltip(otherPeriodMonths)}
+                                          className="inline-flex cursor-help items-center rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-500/30 dark:bg-amber-500/20 dark:text-amber-300"
+                                        >
+                                          {ACTIVE_OTHER_PERIOD_LABEL}
+                                        </span>
+                                      </div>
+                                    )}
                                   </td>
                                   <td className="px-2 py-1.5 text-slate-600 dark:text-slate-300" dir="auto">
                                     <span className="truncate">{r.brick}</span>
