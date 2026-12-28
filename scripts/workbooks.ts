@@ -4,6 +4,7 @@ import {
   DataError,
   Dataset,
   canonicalHeader,
+  numCol,
 } from '../src/lib/columnar';
 import { REQUIRED_COLUMNS } from '../src/lib/config';
 import {
@@ -17,9 +18,42 @@ import { fileSource } from './node-source';
 
 export const DEFAULT_INPUTS = [
   '../HPG Sales_SalesPerDistributor Py 2025.xlsx',
+  '../HPG Sales_SalesPerDistributor Cy 2026 Sem 1.xlsx',
   '../HPG Sales_SalesPerDistributor Cy 2026.xlsx',
 ];
 export const DEFAULT_OUTPUT = 'public/data/sales.json.gz';
+
+export interface FileSpan {
+  name: string;
+  start: number;
+  end: number;
+}
+
+/** Returns any YYYYMM periods that appear in more than one input workbook span. */
+export function findOverlappingPeriods(
+  ds: Dataset,
+  fileSpans: FileSpan[],
+): { period: number; files: string[] }[] {
+  const dates = numCol(ds, 'Date').values;
+  const periodFiles = new Map<number, string[]>();
+
+  for (const span of fileSpans) {
+    const seen = new Set<number>();
+    for (let i = span.start; i < span.end; i++) {
+      const d = dates[i];
+      if (!Number.isFinite(d) || seen.has(d)) continue;
+      seen.add(d);
+      let files = periodFiles.get(d);
+      if (!files) periodFiles.set(d, (files = []));
+      files.push(span.name);
+    }
+  }
+
+  return [...periodFiles.entries()]
+    .filter(([, files]) => files.length > 1)
+    .map(([period, files]) => ({ period, files }))
+    .sort((a, b) => a.period - b.period);
+}
 
 /**
  * Streams one or more .xlsx workbooks into a raw columnar Dataset filtered to REQUIRED_COLUMNS.
@@ -27,6 +61,8 @@ export const DEFAULT_OUTPUT = 'public/data/sales.json.gz';
 export async function readWorkbooks(inputs: string[]): Promise<Dataset> {
   const targetColumns = [...REQUIRED_COLUMNS];
   const builder = new ColumnarBuilder(targetColumns);
+  const fileSpans: FileSpan[] = [];
+  let totalRows = 0;
 
   for (let fIdx = 0; fIdx < inputs.length; fIdx++) {
     const input = inputs[fIdx];
@@ -87,10 +123,24 @@ export async function readWorkbooks(inputs: string[]): Promise<Dataset> {
       console.log(
         `  Finished ${name}: ${fileRows.toLocaleString('en-US')} rows in ${((Date.now() - tFile0) / 1000).toFixed(1)}s`,
       );
+      fileSpans.push({ name, start: totalRows, end: totalRows + fileRows });
+      totalRows += fileRows;
     } finally {
       await src.close();
     }
   }
 
-  return builder.finish();
+  const ds = builder.finish();
+  const overlaps = findOverlappingPeriods(ds, fileSpans);
+  if (overlaps.length > 0) {
+    console.warn(
+      `\n[WARN] Overlapping YYYYMM period(s) detected across input workbooks (${overlaps.length}):`,
+    );
+    for (const o of overlaps) {
+      console.warn(`  - ${o.period}: ${o.files.join(', ')}`);
+    }
+    console.warn('Proceeding with conversion — verify rows are not double-counted.\n');
+  }
+
+  return ds;
 }

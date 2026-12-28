@@ -4,12 +4,12 @@ Client-side analytical dashboard for **HPG (Hefny Pharma Group)** that measures 
 
 ## Architecture & Data Loading
 
-The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG Sales_SalesPerDistributor Cy 2026.xlsx`) contain **1,314,130 raw rows** across PY 2025 and CY 2026 (**1,280,661 active `Sales` + `Return Sales` rows**). To keep the payload small and interactive slicing instantaneous:
+The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx`, `HPG Sales_SalesPerDistributor Cy 2026 Sem 1.xlsx`, and `HPG Sales_SalesPerDistributor Cy 2026.xlsx`) contain **2,051,418 raw rows** across PY 2025 (`Jul–Dec 2025`) and CY 2026 (`Jan–Nov 2026`, **1,979,356 active `Sales` + `Return Sales` rows**). To keep the payload small and interactive slicing instantaneous:
 
 1. **Node Streaming Converter (`npm run convert`)**:
-   - Reads each `.xlsx` central directory via random access, inflates `xl/sharedStrings.xml` and the first worksheet incrementally with `fflate`, and scans rows chunk-by-chunk without loading the full XML into memory.
+   - Reads each `.xlsx` central directory via random access, inflates `xl/sharedStrings.xml` and the first worksheet incrementally with `fflate`, and scans rows chunk-by-chunk without loading the full XML into memory. Warns (`findOverlappingPeriods` in `scripts/workbooks.ts`) if any `YYYYMM` month appears in more than one input workbook without failing conversion.
    - Filters columns to the 15 `REQUIRED_COLUMNS` (dropping the 14 unused columns), prints raw per-year/type validation totals, then runs `optimizeDataset` to exclude unsupported transaction types (`Bonus` / `Return Bonus`), round `Quantity` and `Value` to 4 decimal places (`round4`), sort rows Item-first for gzip locality, and compact unused dictionary entries while preserving `dict[0] === ''`.
-   - Dictionary-encodes string columns (`dict` + `Int32Array` codes) and stores numeric columns (`Date`, `Quantity`, `Value`) as `Float64Array`, writing `public/data/sales.json.gz` (**7.67 MiB / 8.04 MB**, git-ignored).
+   - Dictionary-encodes string columns (`dict` + `Int32Array` codes) and stores numeric columns (`Date`, `Quantity`, `Value`) as `Float64Array`, writing `public/data/sales.json.gz` (**11.42 MiB**, git-ignored).
    - Automatically runs a post-conversion totals reconciliation (`scripts/totals-check.ts`) verifying **Source `.xlsx` → `sales.json.gz` → dashboard engine KPI total → every level's total** (across `SubType`, `SubType` children, `Chains`, `Distributor + excluded`, `Territory`, `Brick`, `Customer`, `Line`, `Item`, and `Month` under both Full-year LFL-off and Default LFL-on scenarios, with tolerances `rows * 5e-5 + 0.005` for 4-dp JSON rounding and `max(0.005, |expected| * 1e-9)` for engine/level sums), exiting non-zero on any `FAIL`.
 2. **In-Browser Web Worker (`src/workers/data.worker.ts`)**:
    - Automatically fetches `./data/sales.json.gz` on startup, decompresses via `DecompressionStream` (with `fflate` fallback), and builds typed-array indexes in memory.
@@ -73,7 +73,7 @@ The production workbooks (`HPG Sales_SalesPerDistributor Py 2025.xlsx` and `HPG 
 - **TopBar Multi-Select Period Controls (`src/components/TopBar.tsx`, `src/lib/periods.ts`)**:
   - Displays the **Sales Growth Overview** header title and live period comparison banner in brown (`#6B3A1E` / `#7C4A28` in light mode; `#D6A77A` / `#C69568` in dark mode).
   - Alongside the **CY / PY** year selectors (with like-for-like comparison always enabled by default and a compact header without the dataset source badge), **Quarters** (`All Qs`) and **Months** (`All months`) use shared Excel-style searchable checkbox dropdowns (`src/components/CheckboxMultiSelect.tsx`).
-  - Options are restricted strictly to Quarters and Months present in `CY ∪ PY`, cascading **Quarters → Months** while preserving and pruning existing Month include/exclude intent (`pruneCheckboxFilter`). Each period dropdown includes its own inline reset (`×`) and remains independent of Guide Report's **Reset filters**.
+  - Options are restricted strictly to Quarters and Months present in `CY ∪ PY`, cascading **Quarters → Months** while preserving and pruning existing Month include/exclude intent (`pruneCheckboxFilter`). Each period dropdown includes its own inline reset (`×`) and remains independent of Guide Report's **Reset filters**. With like-for-like enabled, the default unfiltered view (`All Qs` + `All months`) intersects overlapping **`CY ∩ PY`** months (e.g. `Jul–Nov-26 vs Jul–Nov-25` while PY lacks `Jan–Jun`), while explicit Quarter/Month selections always include every selected CY month and surface a banner warning for any months missing PY data (e.g. `no 2025 data for Jan–Mar`).
 - **Guide Report Filters Bar (`src/components/Filters.tsx`)**:
   - Includes a collapsible chevron toggle (`ChevronUp` / `ChevronDown`, expanded by default) that hides only the tinted **Line → Brand → Product** and **Distributor** filter groups inside `#guide-report-body` while keeping the title, active filter count badge, active filter chips, and **Reset filters** visible, without resetting selections or clipping dropdown popovers.
   - Streamlined inline filter groups (omitting redundant group text badges) keep the title and all 4 filter triggers aligned on a single horizontal row on desktop (`lg:flex-nowrap`) with graceful truncation, while wrapping cleanly on tablet and mobile viewports.
@@ -172,11 +172,11 @@ Click **"See in Maps"** in the top header (`src/components/TopBar.tsx`) to open 
 
 ```bash
 npm install            # Install dependencies
-npm run convert        # Stream-convert Py 2025 + Cy 2026 .xlsx -> sales.json.gz (+ bricks.json & totals check)
+npm run convert        # Stream-convert Py 2025 + Cy 2026 Sem 1 + Cy 2026 .xlsx -> sales.json.gz (+ bricks.json & totals check)
 npm run convert-bricks # Convert ../bricks_mapped.xlsx -> public/data/bricks.json
 npm run check-totals   # Re-parse source workbooks and reconcile Source -> JSON -> dashboard level totals
 npm run dev            # Start Vite dev server
-npm run test           # Run Vitest unit, acceptance, reconciliation & export test suite (106 tests across 11 files)
+npm run test           # Run Vitest unit, acceptance, reconciliation & export test suite (108 tests across 11 files)
 npm run typecheck      # Run TypeScript compiler check (tsc --noEmit)
 npm run build          # Typecheck and build production bundle to dist/
 ```

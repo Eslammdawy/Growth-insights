@@ -109,4 +109,74 @@ describe('periods availability, cascading filters, and resolution', () => {
     expect(emptyCy.complete).toBe(false);
     expect(emptyCy.banner).toContain('No 2026 data');
   });
+
+  it('intersects CY ∩ PY by default for asymmetric years while allowing explicit CY-only quarter/month selections', () => {
+    const av = {
+      years: [2025, 2026],
+      monthsByYear: {
+        2025: [7, 8, 9, 10, 11, 12],
+        2026: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      },
+    };
+    const def = defaultSelection(av);
+
+    // Default unfiltered view intersects CY ∩ PY (Jul–Nov)
+    const defRes = resolvePeriod(av, def);
+    expect(defRes.cyMonths).toEqual([7, 8, 9, 10, 11]);
+    expect(defRes.pyMonths).toEqual([7, 8, 9, 10, 11]);
+    expect(defRes.complete).toBe(false);
+    expect(defRes.banner).toBe('Comparing Jul–Nov-26 vs Jul–Nov-25 (like-for-like)');
+
+    // Explicit Q1
+    const q1 = resolvePeriod(av, { ...def, quarters: [1] });
+    expect(q1.cyMonths).toEqual([1, 2, 3]);
+    expect(q1.complete).toBe(false);
+    expect(q1.cyLabel).toBe('Q1-26');
+    expect(q1.banner).toContain('no 2025 data for Jan–Mar');
+
+    // Explicit Q1 + Q2
+    const q1q2 = resolvePeriod(av, { ...def, quarters: [1, 2] });
+    expect(q1q2.cyMonths).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(q1q2.complete).toBe(false);
+    expect(q1q2.cyLabel).toBe('Q1–Q2-26');
+    expect(q1q2.banner).toContain('no 2025 data for Jan–Jun');
+
+    // Explicit mixed Q1 + Q3
+    const q1q3 = resolvePeriod(av, { ...def, quarters: [1, 3] });
+    expect(q1q3.cyMonths).toEqual([1, 2, 3, 7, 8, 9]);
+    expect(q1q3.complete).toBe(false);
+    expect(q1q3.banner).toContain('no 2025 data for Jan–Mar');
+
+    // Explicit mixed Q1 + Q4 (partial Q4)
+    const q1q4 = resolvePeriod(av, { ...def, quarters: [1, 4] });
+    expect(q1q4.cyMonths).toEqual([1, 2, 3, 10, 11]);
+    expect(q1q4.complete).toBe(false);
+    expect(q1q4.banner).toContain('like-for-like');
+    expect(q1q4.banner).toContain('no 2025 data for Jan–Mar');
+
+    // Explicit Q3 (complete overlap)
+    const q3 = resolvePeriod(av, { ...def, quarters: [3] });
+    expect(q3.cyMonths).toEqual([7, 8, 9]);
+    expect(q3.complete).toBe(true);
+    expect(q3.banner).toBe('Comparing Q3-26 vs Q3-25 (all 3 months)');
+
+    // Explicit Q4 (partial overlap, Oct–Nov LFL)
+    const q4 = resolvePeriod(av, { ...def, quarters: [4] });
+    expect(q4.cyMonths).toEqual([10, 11]);
+    expect(q4.complete).toBe(false);
+    expect(q4.banner).toBe('Comparing Oct–Nov-26 vs Oct–Nov-25 (like-for-like)');
+
+    // Explicit single CY-only month (Jan)
+    const jan = resolvePeriod(av, { ...def, month: 1 });
+    expect(jan.cyMonths).toEqual([1]);
+    expect(jan.complete).toBe(false);
+    expect(jan.banner).toBe('Comparing Jan-26 vs Jan-25 – no 2025 data for Jan');
+
+    // Default with LFL off shows all available CY months vs full year PY
+    const lflOff = resolvePeriod(av, { ...def, likeForLike: false });
+    expect(lflOff.cyMonths).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(lflOff.pyMonths).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(lflOff.complete).toBe(false);
+    expect(lflOff.banner).toContain('like-for-like is off');
+  });
 });

@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-28
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `main`) — `tsc --noEmit`, Vitest (`106/106` across 11 files), `npm run build` (`7.50s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `683/683` sales brick match) all pass with zero errors.
+**Status**: Healthy (branch `main`) — `tsc --noEmit`, Vitest (`108/108` across 11 files), `npm run build` (`8.79s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `684/684` sales brick match) all pass with zero errors.
 
 ---
 
@@ -548,15 +548,29 @@
 - **Documentation Sync (`README.md`, `worklog.md`)**: Documented YoY tooltip CY display, zoom-in inside-bubble labels, expanded spiderfied pins, and the updated `106`-test suite count.
 - **Files Touched**: `src/lib/mapData.ts`, `src/pages/MapPage.tsx`, `src/lib/mapData.test.ts`, `README.md`, `worklog.md`.
 
+### 1.50 CY 2026 Semester 1 Ingestion, Multi-Workbook Overlap Warning & Asymmetric LFL Period Resolution (2026-12-28)
+- **Workbook Config & Overlap Warning (`scripts/workbooks.ts`, `scripts/convert.test.ts`)**:
+  - Added `'../HPG Sales_SalesPerDistributor Cy 2026 Sem 1.xlsx'` explicitly to `DEFAULT_INPUTS` in chronological order (`Py 2025`, `Cy 2026 Sem 1`, `Cy 2026`).
+  - Exported `findOverlappingPeriods(ds, fileSpans)` and invoked it in `readWorkbooks()` to log a prominent warning listing any `YYYYMM` month appearing in more than one input workbook without failing conversion. Added unit test coverage in `scripts/convert.test.ts`.
+- **Asymmetric LFL Period Resolution (`src/lib/periods.ts`, `src/lib/periods.test.ts`)**:
+  - Added `monthsRangeText()` helper and updated `resolvePeriod()` so the default unfiltered view (`All Qs` + `All months`, `likeForLike: true`) intersects `CY ∩ PY` available months (`Jul–Nov-26 vs Jul–Nov-25`, automatically widening if `Py 2025 Sem 1` is added later).
+  - Kept explicit Quarter/Month selections (e.g. `Q1`, `Q1+Q2`, `Q1+Q3`, `Q1+Q4`, `Jan`) including every selected CY month while marking `complete = false` and naming months missing PY data in the banner (e.g. `no 2025 data for Jan–Mar`). Preserved all existing banners when PY coverage is complete or `likeForLike` is off. Added unit test coverage in `src/lib/periods.test.ts`.
+- **Data Conversion & Reconciliation (`npm run convert`)**:
+  - Converted 3 workbooks with **0 overlap warnings**: `Py 2025.xlsx` (`547,900` rows, `10.1s`), `Cy 2026 Sem 1.xlsx` (`737,360` rows, `13.5s`), and `Cy 2026.xlsx` (`766,158` rows, `13.7s`) → `2,051,418` raw rows (`72,062` unsupported `Bonus` / `Return Bonus` rows dropped → `1,979,356` active rows exported to `public/data/sales.json.gz`, `11.42 MiB`, `43.8s`).
+  - `checkTotals` passed all checks (`RESULT: PASS (28 checks)`): Source `.xlsx` → JSON (4-dp rounding diff `≤ 1.88` Qty / `≤ 1.73` Value), JSON → Engine (`max |diff| = 0.00`, `0` no-`Line` rows excluded), and all 10 level checks under both **Full year (LFL off)** (`FY-25 (full year) vs FY-26 (Jan–Nov-26 only)`, `1,979,356` matched rows) and **Dashboard default (LFL on)** (`Jul–Nov-25 vs Jul–Nov-26`, `1,188,814` matched rows) with `max |diff| = 0.00`.
+  - `convert-bricks` regenerated `public/data/bricks.json` (`704` bricks across `6` regions / `27` governorates; `8` co-located groups / `17` overlapping bricks; `684/684` sales bricks matched).
+- **Documentation Sync (`README.md`, `worklog.md`)**: Updated production workbook list, row counts, `sales.json.gz` size, overlap warning, asymmetric LFL period behavior, and `108`-test count.
+- **Files Touched**: `scripts/workbooks.ts`, `scripts/convert.test.ts`, `src/lib/periods.ts`, `src/lib/periods.test.ts`, `README.md`, `worklog.md` (`public/data/sales.json.gz`, `public/data/bricks.json`, and `dist/` are git-ignored outputs).
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
-- **Automated Tests (`npm test`)**: Passed (`106/106` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (4), `exportExcel.test.ts` (7), `scripts/convert.test.ts` (4), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (33), and `mapData.test.ts` (27)).
-- **Production Build (`npm run build`)**: Passed cleanly in `7.50s`.
+- **Automated Tests (`npm test`)**: Passed (`108/108` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (5), `exportExcel.test.ts` (7), `scripts/convert.test.ts` (5), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (33), and `mapData.test.ts` (27)).
+- **Production Build (`npm run build`)**: Passed cleanly in `8.79s`.
   - Main bundle `index-*.js`: `677.67 kB` (`211.86 kB` gzip)
-  - Lazy `MapPage-*.js`: `1,110.35 kB` (`301.54 kB` gzip, up `2.20 kB` / `0.74 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
-  - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `24.74 kB` (`6.40 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.41 kB` gzip), `data.worker-*.js`: `43.50 kB`.
-- **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,280,661` rows] and LFL-on [`1,188,886` rows] scenarios).
-- **Bricks Conversion (`npm run convert-bricks`)**: Passed (`704` bricks across `6` regions / `27` governorates; `9` co-located groups / `19` overlapping bricks; `683/683` sales bricks matched).
+  - Lazy `MapPage-*.js`: `1,110.35 kB` (`301.54 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
+  - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `24.74 kB` (`6.40 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.40 kB` gzip), `data.worker-*.js`: `44.14 kB`.
+- **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,979,356` rows] and LFL-on [`1,188,814` rows] scenarios).
+- **Bricks Conversion (`npm run convert-bricks`)**: Passed (`704` bricks across `6` regions / `27` governorates; `8` co-located groups / `17` overlapping bricks; `684/684` sales bricks matched).

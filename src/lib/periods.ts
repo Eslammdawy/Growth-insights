@@ -238,15 +238,21 @@ function groupConsecutiveRuns(nums: readonly number[]): [number, number][] {
   return runs;
 }
 
+function monthsRangeText(months: number[]): string {
+  if (!months.length) return '';
+  const runs = groupConsecutiveRuns(months);
+  return runs
+    .map(([start, end]) =>
+      start === end
+        ? MONTH_ABBR[start - 1]
+        : `${MONTH_ABBR[start - 1]}–${MONTH_ABBR[end - 1]}`,
+    )
+    .join(', ');
+}
+
 function monthsLabel(months: number[], year: number): string {
   if (!months.length) return `– ${yy(year)}`;
-  const runs = groupConsecutiveRuns(months);
-  const parts = runs.map(([start, end]) =>
-    start === end
-      ? MONTH_ABBR[start - 1]
-      : `${MONTH_ABBR[start - 1]}–${MONTH_ABBR[end - 1]}`,
-  );
-  return `${parts.join(', ')}-${yy(year)}`;
+  return `${monthsRangeText(months)}-${yy(year)}`;
 }
 
 function quartersLabel(quarters: number[] | null, year: number): string {
@@ -305,9 +311,21 @@ export function resolvePeriod(av: PeriodAvailability, sel: PeriodSelection): Res
   }
 
   const cyAvail = new Set(av.monthsByYear[sel.cyYear] ?? []);
-  const cyMonths = wanted.filter((m) => cyAvail.has(m));
-  const complete = wanted.length > 0 && cyMonths.length === wanted.length;
+  const pyAvail = new Set(av.monthsByYear[sel.pyYear] ?? []);
+  const hasExplicitPeriodFilter = activeQs !== null || hasExplicitMonthFilter;
+  const rawCyMonths = wanted.filter((m) => cyAvail.has(m));
+  let cyMonths: number[];
+  if (!hasExplicitPeriodFilter && sel.likeForLike) {
+    const overlapMonths = rawCyMonths.filter((m) => pyAvail.has(m));
+    cyMonths = overlapMonths.length > 0 ? overlapMonths : rawCyMonths;
+  } else {
+    cyMonths = rawCyMonths;
+  }
   const pyMonths = sel.likeForLike ? cyMonths : wanted;
+  const cyComplete = wanted.length > 0 && cyMonths.length === wanted.length;
+  const missingPyMonths = pyMonths.filter((m) => !pyAvail.has(m));
+  const complete = cyComplete && missingPyMonths.length === 0;
+  const missingPyText = missingPyMonths.length > 0 ? monthsRangeText(missingPyMonths) : '';
   const toP = (y: number, ms: number[]) => ms.map((m) => y * 100 + m);
   const scopeLabel = (y: number) => quartersLabel(activeQs, y);
   const fullScopeText =
@@ -323,30 +341,44 @@ export function resolvePeriod(av: PeriodAvailability, sel: PeriodSelection): Res
       `No ${sel.cyYear} data for ${cyLabel}` +
       (sel.likeForLike ? ' – like-for-like comparison is empty' : ` – comparing against ${pyLabel}`);
   } else if (hasExplicitMonthFilter) {
-    if (complete) {
+    if (cyComplete) {
       cyLabel = monthsLabel(wanted, sel.cyYear);
       pyLabel = monthsLabel(wanted, sel.pyYear);
-      banner =
-        wanted.length === 1
-          ? `Comparing ${cyLabel} vs ${pyLabel}`
-          : `Comparing ${cyLabel} vs ${pyLabel} (${wanted.length} months)`;
+      if (sel.likeForLike && missingPyText) {
+        banner =
+          wanted.length === 1
+            ? `Comparing ${cyLabel} vs ${pyLabel} – no ${sel.pyYear} data for ${missingPyText}`
+            : `Comparing ${cyLabel} vs ${pyLabel} (${wanted.length} months; no ${sel.pyYear} data for ${missingPyText})`;
+      } else {
+        banner =
+          wanted.length === 1
+            ? `Comparing ${cyLabel} vs ${pyLabel}`
+            : `Comparing ${cyLabel} vs ${pyLabel} (${wanted.length} months)`;
+      }
     } else if (sel.likeForLike) {
       cyLabel = monthsLabel(cyMonths, sel.cyYear);
       pyLabel = monthsLabel(cyMonths, sel.pyYear);
-      banner = `Comparing ${cyLabel} vs ${pyLabel} (like-for-like)`;
+      banner = missingPyText
+        ? `Comparing ${cyLabel} vs ${pyLabel} (like-for-like; no ${sel.pyYear} data for ${missingPyText})`
+        : `Comparing ${cyLabel} vs ${pyLabel} (like-for-like)`;
     } else {
       cyLabel = monthsLabel(cyMonths, sel.cyYear);
       pyLabel = monthsLabel(wanted, sel.pyYear);
       banner = `Comparing ${cyLabel} vs ${pyLabel} – like-for-like is off`;
     }
-  } else if (complete) {
+  } else if (cyComplete) {
     cyLabel = scopeLabel(sel.cyYear);
     pyLabel = scopeLabel(sel.pyYear);
-    banner = `Comparing ${cyLabel} vs ${pyLabel} (all ${wanted.length} months)`;
+    banner =
+      sel.likeForLike && missingPyText
+        ? `Comparing ${cyLabel} vs ${pyLabel} – no ${sel.pyYear} data for ${missingPyText}`
+        : `Comparing ${cyLabel} vs ${pyLabel} (all ${wanted.length} months)`;
   } else if (sel.likeForLike) {
     cyLabel = monthsLabel(cyMonths, sel.cyYear);
     pyLabel = monthsLabel(cyMonths, sel.pyYear);
-    banner = `Comparing ${cyLabel} vs ${pyLabel} (like-for-like)`;
+    banner = missingPyText
+      ? `Comparing ${cyLabel} vs ${pyLabel} (like-for-like; no ${sel.pyYear} data for ${missingPyText})`
+      : `Comparing ${cyLabel} vs ${pyLabel} (like-for-like)`;
   } else {
     cyLabel = `${scopeLabel(sel.cyYear)} (${monthsLabel(cyMonths, sel.cyYear)} only)`;
     pyLabel = `${scopeLabel(sel.pyYear)} (${fullScopeText})`;

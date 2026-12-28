@@ -14,6 +14,7 @@ import { REQUIRED_COLUMNS, TX_TYPES } from '../src/lib/config';
 import { AnalysisQuery, analyze, buildMeta, normTx } from '../src/lib/aggregate';
 import { defaultSelection } from '../src/lib/periods';
 import { optimizeDataset, round4 } from './convert';
+import { findOverlappingPeriods } from './workbooks';
 
 describe('scripts/convert optimization helpers', () => {
   it('round4 rounds floating-point noise to 4 decimals, keeps integers and NaN, and normalizes -0', () => {
@@ -183,5 +184,36 @@ describe('scripts/convert optimization helpers', () => {
     } catch (e) {
       expect((e as DataError).kind).toBe('empty');
     }
+  });
+
+  it('findOverlappingPeriods returns empty for disjoint workbooks and reports overlapping YYYYMM periods', () => {
+    const base = edgeRows[0] as Record<string, unknown>;
+    const disjoint = datasetFromRows([
+      { ...base, Date: 202507 },
+      { ...base, Date: 202601 },
+      { ...base, Date: 202606 },
+      { ...base, Date: 202607 },
+      { ...base, Date: 202611 },
+    ]);
+    expect(
+      findOverlappingPeriods(disjoint, [
+        { name: 'Py 2025.xlsx', start: 0, end: 1 },
+        { name: 'Sem 1.xlsx', start: 1, end: 3 },
+        { name: 'Sem 2.xlsx', start: 3, end: 5 },
+      ]),
+    ).toEqual([]);
+
+    const overlapping = datasetFromRows([
+      { ...base, Date: 202601 },
+      { ...base, Date: 202606 },
+      { ...base, Date: 202606 },
+      { ...base, Date: 202607 },
+    ]);
+    expect(
+      findOverlappingPeriods(overlapping, [
+        { name: 'Sem 1.xlsx', start: 0, end: 2 },
+        { name: 'Sem 2.xlsx', start: 2, end: 4 },
+      ]),
+    ).toEqual([{ period: 202606, files: ['Sem 1.xlsx', 'Sem 2.xlsx'] }]);
   });
 });
