@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-28
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `fix/codebase-audit`) — `tsc --noEmit`, Vitest (`101/101` across 11 files), `npm run build` (`8.35s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `685/685` sales brick match) all pass with zero errors.
+**Status**: Healthy (branch `main`) — `tsc --noEmit`, Vitest (`101/101` across 11 files), `npm run build` (`7.85s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `683/683` sales brick match) all pass with zero errors.
 
 ---
 
@@ -525,15 +525,24 @@
 - **Documentation Sync (`README.md`, `worklog.md`)**: Updated the Sales Map Modes/Visuals and Controls descriptions and logged updated build metrics.
 - **Files Touched**: `src/components/map/MapControlPanel.tsx`, `src/pages/MapPage.tsx`, `README.md`, `worklog.md`.
 
+### 1.48 Data Refresh & Build (2026-12-28)
+- **Sales Data Conversion (`npm run convert`)**:
+  - Re-converted `HPG Sales_SalesPerDistributor Py 2025.xlsx` (`547,900` rows) and `HPG Sales_SalesPerDistributor Cy 2026.xlsx` (`766,230` rows) → `1,314,130` raw rows (`33,469` unsupported `Bonus` / `Return Bonus` rows dropped → `1,280,661` active rows exported to `public/data/sales.json.gz`, `7.67 MiB / 8.04 MB`, `28.9s`).
+  - `checkTotals` passed all checks (`RESULT: PASS (28 checks)`): Source `.xlsx` → JSON (4-dp rounding diff `≤ 1.07` Value / `≤ 0.84` Qty), JSON → Engine (`max |diff| = 0.00`, `0` no-`Line` rows excluded), and all 10 level checks under both **Full year (LFL off)** (`1,280,661` matched rows) and **Dashboard default (LFL on, Jul–Nov-25 vs Jul–Nov-26)** (`1,188,886` matched rows) with `max |diff| = 0.00`.
+- **Bricks Conversion (`npm run convert-bricks`)**: Regenerated `public/data/bricks.json` (`704` bricks across `6` regions / `27` governorates; `9` co-located groups / `19` overlapping bricks; `683/683` sales bricks matched).
+- **Production Build (`npm run build`)**: Passed cleanly in `7.85s` (`tsc --noEmit && vite build`).
+- **Documentation Sync (`README.md`, `worklog.md`)**: Updated raw/active row counts in `README.md` (`1,314,130` raw / `1,280,661` active) and logged the refresh metrics here.
+- **Files Touched**: `README.md`, `worklog.md` (`public/data/sales.json.gz`, `public/data/bricks.json`, and `dist/` are git-ignored build/data outputs).
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
 - **Automated Tests (`npm test`)**: Passed (`101/101` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (4), `exportExcel.test.ts` (7), `scripts/convert.test.ts` (4), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (33), and `mapData.test.ts` (22)).
-- **Production Build (`npm run build`)**: Passed cleanly in `8.35s`.
+- **Production Build (`npm run build`)**: Passed cleanly in `7.85s`.
   - Main bundle `index-*.js`: `677.66 kB` (`211.86 kB` gzip)
   - Lazy `MapPage-*.js`: `1,108.15 kB` (`300.80 kB` gzip, down `10.28 kB` / `2.13 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
   - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `24.74 kB` (`6.40 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.41 kB` gzip), `data.worker-*.js`: `43.50 kB`.
-- **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,282,052` rows] and LFL-on [`1,190,277` rows] scenarios).
-- **Bricks Conversion (`npm run convert-bricks`)**: Passed (`704` bricks across `6` regions / `27` governorates; `12` co-located groups / `25` overlapping bricks; `685/685` sales bricks matched).
+- **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,280,661` rows] and LFL-on [`1,188,886` rows] scenarios).
+- **Bricks Conversion (`npm run convert-bricks`)**: Passed (`704` bricks across `6` regions / `27` governorates; `9` co-located groups / `19` overlapping bricks; `683/683` sales bricks matched).
