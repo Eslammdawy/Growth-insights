@@ -29,17 +29,26 @@ import {
   getRtlPluginUrl,
   pickClusterTextFont,
 } from '../lib/carto';
-import { fmtGrowth, fmtMetric, fmtSigned } from '../lib/format';
 import { getHashSnapshot, serializeHashState, subscribeHash } from '../lib/hashState';
 import {
+  BUBBLE_END_OFFSET,
+  BUBBLE_END_SLOPE,
+  BUBBLE_LABEL_FONT_SIZE,
+  BUBBLE_MID_OFFSET,
+  BUBBLE_MID_SLOPE,
+  BUBBLE_ZOOM_END,
+  BUBBLE_ZOOM_MID,
+  BUBBLE_ZOOM_START,
+  LABEL_ZOOM_STOPS,
   MapBubbleProperties,
   MapMode,
   MappedBrickPoint,
+  SPIDER_PIN_RADIUS,
   buildFilteredBricksCsv,
   buildMapFeatureCollections,
-  computeClusterMetrics,
   computeMapFitPadding,
   computeSpiderfyOffsets,
+  formatBubbleHoverHtml,
   getVisibleBricksKey,
   reconcileBricks,
 } from '../lib/mapData';
@@ -53,17 +62,10 @@ const SRC_SPIDER_PTS = 'sga-spider-pts-src';
 
 const LYR_BUBBLES = 'sga-bubbles';
 const LYR_BUBBLES_BADGE = 'sga-bubbles-badge';
+const LYR_BUBBLES_LABEL = 'sga-bubbles-label';
 const LYR_SPIDER_LEGS = 'sga-spider-legs';
 const LYR_SPIDER_PTS = 'sga-spider-pts';
 const LYR_SPIDER_BADGE = 'sga-spider-badge';
-
-function escapeHtml(s: string): string {
-  return String(s ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 export const MapPage: React.FC = () => {
   const apiKey = useMemo(() => getCartoApiKey(), []);
@@ -374,7 +376,17 @@ export const MapPage: React.FC = () => {
           'circle-sort-key': ['get', 'sortKey'],
         },
         paint: {
-          'circle-radius': ['get', 'radius'],
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            BUBBLE_ZOOM_START,
+            ['get', 'radius'],
+            BUBBLE_ZOOM_MID,
+            ['+', BUBBLE_MID_OFFSET, ['*', ['get', 'radius'], BUBBLE_MID_SLOPE]],
+            BUBBLE_ZOOM_END,
+            ['+', BUBBLE_END_OFFSET, ['*', ['get', 'radius'], BUBBLE_END_SLOPE]],
+          ] as maplibregl.ExpressionSpecification,
           'circle-color': ['get', 'fillColor'],
           'circle-opacity': ['get', 'fillOpacity'],
           'circle-stroke-color': ['get', 'strokeColor'],
@@ -383,8 +395,17 @@ export const MapPage: React.FC = () => {
       });
     }
     if (!map.getLayer(LYR_BUBBLES_BADGE)) {
+      const badgeTextField = [
+        'step',
+        ['zoom'],
+        ['get', 'badge'],
+        ...LABEL_ZOOM_STOPS.flatMap((z) => [
+          z,
+          ['case', ['>', ['get', 'labelMinZoom'], z], ['get', 'badge'], ''],
+        ]),
+      ] as maplibregl.ExpressionSpecification;
       const layout: maplibregl.SymbolLayerSpecification['layout'] = {
-        'text-field': ['get', 'badge'],
+        'text-field': badgeTextField,
         'text-size': 12,
         'text-allow-overlap': true,
         'text-ignore-placement': true,
@@ -398,6 +419,39 @@ export const MapPage: React.FC = () => {
         layout,
         paint: {
           'text-color': ['get', 'badgeColor'],
+        },
+      });
+    }
+    if (!map.getLayer(LYR_BUBBLES_LABEL)) {
+      const labelTextField = [
+        'step',
+        ['zoom'],
+        '',
+        ...LABEL_ZOOM_STOPS.flatMap((z) => [
+          z,
+          ['case', ['<=', ['get', 'labelMinZoom'], z], ['get', 'label'], ''],
+        ]),
+      ] as maplibregl.ExpressionSpecification;
+      const layout: maplibregl.SymbolLayerSpecification['layout'] = {
+        'text-field': labelTextField,
+        'text-size': BUBBLE_LABEL_FONT_SIZE,
+        'text-allow-overlap': false,
+        'text-ignore-placement': false,
+        'text-padding': 2,
+        'symbol-sort-key': ['get', 'sortKey'],
+      };
+      if (clusterFont) layout['text-font'] = clusterFont;
+      map.addLayer({
+        id: LYR_BUBBLES_LABEL,
+        type: 'symbol',
+        source: SRC_BUBBLES,
+        filter: ['!=', ['get', 'label'], ''],
+        layout,
+        paint: {
+          'text-color': ['get', 'labelColor'],
+          'text-halo-color': ['get', 'labelHaloColor'],
+          'text-halo-width': 0.8,
+          'text-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.2, 9.3, 1],
         },
       });
     }
@@ -427,7 +481,7 @@ export const MapPage: React.FC = () => {
         type: 'circle',
         source: SRC_SPIDER_PTS,
         paint: {
-          'circle-radius': 11,
+          'circle-radius': SPIDER_PIN_RADIUS,
           'circle-color': ['get', 'fillColor'],
           'circle-opacity': 0.96,
           'circle-stroke-color': ['get', 'strokeColor'],
@@ -437,8 +491,8 @@ export const MapPage: React.FC = () => {
     }
     if (!map.getLayer(LYR_SPIDER_BADGE)) {
       const layout: maplibregl.SymbolLayerSpecification['layout'] = {
-        'text-field': ['get', 'badge'],
-        'text-size': 11,
+        'text-field': ['case', ['!=', ['get', 'label'], ''], ['get', 'label'], ['get', 'badge']],
+        'text-size': BUBBLE_LABEL_FONT_SIZE,
         'text-allow-overlap': true,
         'text-ignore-placement': true,
       };
@@ -447,10 +501,12 @@ export const MapPage: React.FC = () => {
         id: LYR_SPIDER_BADGE,
         type: 'symbol',
         source: SRC_SPIDER_PTS,
-        filter: ['!=', ['get', 'badge'], ''],
+        filter: ['any', ['!=', ['get', 'label'], ''], ['!=', ['get', 'badge'], '']],
         layout,
         paint: {
-          'text-color': ['get', 'badgeColor'],
+          'text-color': ['get', 'labelColor'],
+          'text-halo-color': ['get', 'labelHaloColor'],
+          'text-halo-width': 0.8,
         },
       });
     }
@@ -537,20 +593,7 @@ export const MapPage: React.FC = () => {
 
     const renderPointHoverHtml = (props: Record<string, unknown>) => {
       const { mode: curMode, metric: curMetric } = latestStateRef.current;
-      const name = String(props.name ?? '');
-      const cy = Number(props.cy ?? 0);
-      const py = Number(props.py ?? 0);
-      const delta = cy - py;
-      const cm = computeClusterMetrics(py, cy);
-      const coLoc = Boolean(props.coLocated) ? ' <span style="opacity:.75">(approx.)</span>' : '';
-      if (curMode === 'yoy') {
-        return `<strong>${escapeHtml(name)}</strong>${coLoc}<br/>YoY: <strong>${escapeHtml(
-          fmtGrowth(cm.growth),
-        )}</strong> (${escapeHtml(fmtSigned(delta, curMetric, false))})`;
-      }
-      return `<strong>${escapeHtml(name)}</strong>${coLoc}<br/>CY: <strong>${escapeHtml(
-        fmtMetric(cy, curMetric, false),
-      )}</strong> · YoY ${escapeHtml(fmtGrowth(cm.growth))}`;
+      return formatBubbleHoverHtml(props, curMode, curMetric);
     };
 
     const bindPointEvents = (layerId: string, allowSpiderfy: boolean) => {

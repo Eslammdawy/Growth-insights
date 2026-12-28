@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-28
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `main`) — `tsc --noEmit`, Vitest (`101/101` across 11 files), `npm run build` (`7.85s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `683/683` sales brick match) all pass with zero errors.
+**Status**: Healthy (branch `main`) — `tsc --noEmit`, Vitest (`106/106` across 11 files), `npm run build` (`7.50s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `683/683` sales brick match) all pass with zero errors.
 
 ---
 
@@ -534,15 +534,29 @@
 - **Documentation Sync (`README.md`, `worklog.md`)**: Updated raw/active row counts in `README.md` (`1,314,130` raw / `1,280,661` active) and logged the refresh metrics here.
 - **Files Touched**: `README.md`, `worklog.md` (`public/data/sales.json.gz`, `public/data/bricks.json`, and `dist/` are git-ignored build/data outputs).
 
+### 1.49 Sales Map YoY Tooltip CY Metric & Zoom-In Inside-Bubble Labels (2026-12-28)
+- **Active-Metric CY in Hover Tooltips (`src/lib/mapData.ts`, `src/pages/MapPage.tsx`)**:
+  - Added pure helper `formatBubbleHoverHtml` displaying the active metric's CY figure (`CY: EGP ...` or `CY: ... units`) on its own line beneath `YoY: % (Δ)` in **YoY** mode, and aligned **CY** mode tooltips to use the same unit formatting (`EGP ...` / `... units`) with HTML escaping preserved.
+- **Zoom-Responsive Bubbles & Mode-Matched Inside-Circle Labels (`src/lib/mapData.ts`, `src/pages/MapPage.tsx`)**:
+  - Exported shared zoom/label constants (`LABEL_ZOOM_STOPS`, `BUBBLE_ZOOM_START/MID/END`, `BUBBLE_LABEL_FONT_SIZE`, `SPIDER_PIN_RADIUS`) and pure helpers `computeZoomedBubbleRadius`, `requiredBubbleLabelRadius`, `computeLabelMinZoom`, and `formatBubbleInsideLabel`.
+  - Smoothly interpolated `LYR_BUBBLES` `circle-radius` from zoom `8.5 → 11 → 14` (`[5, 28]` → `[15, 39]` → `[23.5, 50]`), keeping the Egypt overview uncluttered below zoom `8.5`.
+  - Added `LYR_BUBBLES_LABEL` showing mode-matched labels from zoom `9+` (`YoY %` / `New` / `−100%` / compact `≥1,000%` like `+1.2K%` in YoY mode; compact CY with Unicode minus in CY mode) using top-level `step` on `['zoom']` for per-bubble fit checks (`labelMinZoom`), collision avoidance (`text-allow-overlap: false`, `symbol-sort-key: ['get', 'sortKey']` prioritizing larger bubbles), and clean mutual exclusion with `+`/`×`/`−` glyphs on `LYR_BUBBLES_BADGE`.
+- **Expanded Labeled Spiderfied Pins (`src/lib/mapData.ts`, `src/pages/MapPage.tsx`)**:
+  - Increased `LYR_SPIDER_PTS` radius to `SPIDER_PIN_RADIUS` (`22px`), updated `computeSpiderfyOffsets` spacing so adjacent pins never overlap, and rendered each spiderfied pin's inside-circle `label` (falling back to `badge`) centered inside the circle.
+- **Tests (`src/lib/mapData.test.ts`)**:
+  - Added 5 unit tests covering `formatBubbleHoverHtml`, `formatBubbleInsideLabel`, `computeZoomedBubbleRadius`/`computeLabelMinZoom`, label metadata in `buildMapFeatureCollections`, and non-overlapping expanded spiderfy spacing (`106/106` tests across 11 files).
+- **Documentation Sync (`README.md`, `worklog.md`)**: Documented YoY tooltip CY display, zoom-in inside-bubble labels, expanded spiderfied pins, and the updated `106`-test suite count.
+- **Files Touched**: `src/lib/mapData.ts`, `src/pages/MapPage.tsx`, `src/lib/mapData.test.ts`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
-- **Automated Tests (`npm test`)**: Passed (`101/101` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (4), `exportExcel.test.ts` (7), `scripts/convert.test.ts` (4), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (33), and `mapData.test.ts` (22)).
-- **Production Build (`npm run build`)**: Passed cleanly in `7.85s`.
-  - Main bundle `index-*.js`: `677.66 kB` (`211.86 kB` gzip)
-  - Lazy `MapPage-*.js`: `1,108.15 kB` (`300.80 kB` gzip, down `10.28 kB` / `2.13 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
+- **Automated Tests (`npm test`)**: Passed (`106/106` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (4), `exportExcel.test.ts` (7), `scripts/convert.test.ts` (4), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (33), and `mapData.test.ts` (27)).
+- **Production Build (`npm run build`)**: Passed cleanly in `7.50s`.
+  - Main bundle `index-*.js`: `677.67 kB` (`211.86 kB` gzip)
+  - Lazy `MapPage-*.js`: `1,110.35 kB` (`301.54 kB` gzip, up `2.20 kB` / `0.74 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
   - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `24.74 kB` (`6.40 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.41 kB` gzip), `data.worker-*.js`: `43.50 kB`.
 - **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,280,661` rows] and LFL-on [`1,188,886` rows] scenarios).
 - **Bricks Conversion (`npm run convert-bricks`)**: Passed (`704` bricks across `6` regions / `27` governorates; `9` co-located groups / `19` overlapping bricks; `683/683` sales bricks matched).

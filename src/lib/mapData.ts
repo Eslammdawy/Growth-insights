@@ -11,7 +11,7 @@ import type { Feature, FeatureCollection, Point } from 'geojson';
 import type { GroupRow } from './aggregate';
 import { BrickGeo, BricksCatalog, buildBrickLookup, coordKeyOf, normalizeBrickKey } from './bricks';
 import { GROWTH_BAND } from './config';
-import { fmtGrowth } from './format';
+import { fmtCompact, fmtGrowth, fmtMetric, fmtSigned, round0 } from './format';
 import {
   Growth,
   GrowthStatus,
@@ -30,6 +30,23 @@ export type YoySegment = 'new' | 'lost' | 'growing' | 'declining' | 'stable';
 
 export const MIN_BUBBLE_RADIUS = 5;
 export const MAX_BUBBLE_RADIUS = 28;
+
+export const LABEL_ZOOM_STOPS = [9, 10, 11, 12, 13, 14] as const;
+export const BUBBLE_ZOOM_START = 8.5;
+export const BUBBLE_ZOOM_MID = 11;
+export const BUBBLE_ZOOM_END = 14;
+export const BUBBLE_RADIUS_MID_MIN = 15;
+export const BUBBLE_RADIUS_MID_MAX = 39;
+export const BUBBLE_RADIUS_END_MIN = 23.5;
+export const BUBBLE_RADIUS_END_MAX = 50;
+export const BUBBLE_MID_SLOPE =
+  (BUBBLE_RADIUS_MID_MAX - BUBBLE_RADIUS_MID_MIN) / (MAX_BUBBLE_RADIUS - MIN_BUBBLE_RADIUS);
+export const BUBBLE_MID_OFFSET = BUBBLE_RADIUS_MID_MIN - MIN_BUBBLE_RADIUS * BUBBLE_MID_SLOPE;
+export const BUBBLE_END_SLOPE =
+  (BUBBLE_RADIUS_END_MAX - BUBBLE_RADIUS_END_MIN) / (MAX_BUBBLE_RADIUS - MIN_BUBBLE_RADIUS);
+export const BUBBLE_END_OFFSET = BUBBLE_RADIUS_END_MIN - MIN_BUBBLE_RADIUS * BUBBLE_END_SLOPE;
+export const BUBBLE_LABEL_FONT_SIZE = 10;
+export const SPIDER_PIN_RADIUS = 22;
 
 export const CY_POS_RAMP = ['#38bdf8', '#0284c7', '#2563eb', '#4338ca', '#312e81'] as const;
 
@@ -332,6 +349,98 @@ export function computeClusterMetrics(sumPy: number, sumCy: number): ClusterMetr
   };
 }
 
+export function computeZoomedBubbleRadius(baseRadius: number, zoom: number): number {
+  if (zoom <= BUBBLE_ZOOM_START) return baseRadius;
+  const midR = BUBBLE_MID_OFFSET + BUBBLE_MID_SLOPE * baseRadius;
+  if (zoom <= BUBBLE_ZOOM_MID) {
+    const t = (zoom - BUBBLE_ZOOM_START) / (BUBBLE_ZOOM_MID - BUBBLE_ZOOM_START);
+    return baseRadius + (midR - baseRadius) * t;
+  }
+  const endR = BUBBLE_END_OFFSET + BUBBLE_END_SLOPE * baseRadius;
+  if (zoom >= BUBBLE_ZOOM_END) return endR;
+  const t = (zoom - BUBBLE_ZOOM_MID) / (BUBBLE_ZOOM_END - BUBBLE_ZOOM_MID);
+  return midR + (endR - midR) * t;
+}
+
+export function requiredBubbleLabelRadius(
+  label: string,
+  fontSize: number = BUBBLE_LABEL_FONT_SIZE,
+): number {
+  if (!label) return Infinity;
+  const halfW = (label.length * 0.62 * fontSize) / 2 + 3.5;
+  const halfH = fontSize * 0.55;
+  return Math.hypot(halfW, halfH);
+}
+
+export function computeLabelMinZoom(baseRadius: number, label: string): number {
+  if (!label) return 99;
+  const req = requiredBubbleLabelRadius(label);
+  for (const z of LABEL_ZOOM_STOPS) {
+    if (computeZoomedBubbleRadius(baseRadius, z) >= req) return z;
+  }
+  return 99;
+}
+
+export function formatBubbleInsideLabel(
+  point: Pick<MappedBrickPoint, 'cy' | 'growth'>,
+  mode: MapMode,
+): string {
+  if (mode === 'yoy') {
+    switch (point.growth.kind) {
+      case 'new':
+        return 'New';
+      case 'lost':
+        return '−100%';
+      case 'none':
+        return '';
+      default: {
+        const pct = round0(point.growth.value * 100);
+        if (Math.abs(pct) >= 1000) {
+          const sign = pct > 0 ? '+' : '−';
+          return `${sign}${fmtCompact(Math.abs(pct))}%`;
+        }
+        return fmtGrowth(point.growth);
+      }
+    }
+  }
+  if (Math.abs(point.cy) < 1e-9 || Object.is(point.cy, -0)) return '0';
+  if (point.cy < 0) return `−${fmtCompact(Math.abs(point.cy))}`;
+  return fmtCompact(point.cy);
+}
+
+function escapeHtml(s: string): string {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function formatBubbleHoverHtml(
+  props: { name?: unknown; cy?: unknown; py?: unknown; coLocated?: unknown },
+  mode: MapMode,
+  metric: Metric,
+): string {
+  const name = String(props.name ?? '');
+  const cy = Number(props.cy ?? 0);
+  const py = Number(props.py ?? 0);
+  const delta = cy - py;
+  const cm = computeClusterMetrics(py, cy);
+  const coLoc = Boolean(props.coLocated) ? ' <span style="opacity:.75">(approx.)</span>' : '';
+  const cyText =
+    metric === 'value' ? fmtMetric(cy, 'value', true) : `${fmtMetric(cy, 'units', false)} units`;
+  if (mode === 'yoy') {
+    return `<strong>${escapeHtml(name)}</strong>${coLoc}<br/>YoY: <strong>${escapeHtml(
+      fmtGrowth(cm.growth),
+    )}</strong> (${escapeHtml(fmtSigned(delta, metric, false))})<br/>CY: <strong>${escapeHtml(
+      cyText,
+    )}</strong>`;
+  }
+  return `<strong>${escapeHtml(name)}</strong>${coLoc}<br/>CY: <strong>${escapeHtml(
+    cyText,
+  )}</strong> · YoY ${escapeHtml(fmtGrowth(cm.growth))}`;
+}
+
 export interface MapBubbleProperties {
   key: string;
   name: string;
@@ -356,6 +465,10 @@ export interface MapBubbleProperties {
   strokeWidth: number;
   badge: string;
   badgeColor: string;
+  label: string;
+  labelColor: string;
+  labelHaloColor: string;
+  labelMinZoom: number;
   yoySegment: YoySegment;
   sortKey: number;
 }
@@ -395,6 +508,15 @@ export function buildMapFeatureCollections(
     const sizeMetric = mode === 'yoy' ? Math.abs(p.delta) : Math.abs(p.cy);
     const radius = computeSqrtRadius(sizeMetric, maxSizeMetric);
     const visual = getBubbleVisual(p, mode, maxPosCy, isDark);
+    const label = formatBubbleInsideLabel(p, mode);
+    const labelColor = visual.badgeColor;
+    const labelHaloColor =
+      labelColor === '#ffffff'
+        ? 'rgba(15, 23, 42, 0.45)'
+        : isDark
+          ? 'rgba(76, 5, 25, 0.85)'
+          : 'rgba(255, 241, 242, 0.85)';
+    const labelMinZoom = computeLabelMinZoom(radius, label);
 
     bubbleFeatures.push({
       type: 'Feature',
@@ -426,6 +548,10 @@ export function buildMapFeatureCollections(
         strokeWidth: visual.strokeWidth,
         badge: visual.badge,
         badgeColor: visual.badgeColor,
+        label,
+        labelColor,
+        labelHaloColor,
+        labelMinZoom,
         yoySegment: p.yoySegment,
         sortKey: -sizeMetric,
       },
@@ -465,7 +591,11 @@ export function computeSpiderfyOffsets(
 ): { dx: number; dy: number }[] {
   if (count <= 0) return [];
   if (count === 1) return [{ dx: 0, dy: 0 }];
-  const r = radiusPx ?? Math.max(36, 22 + count * 8);
+  const r =
+    radiusPx ??
+    (count === 2
+      ? 44
+      : Math.max(44, Math.ceil((SPIDER_PIN_RADIUS + 4) / Math.sin(Math.PI / count))));
   const out: { dx: number; dy: number }[] = [];
   for (let i = 0; i < count; i++) {
     const angle = -Math.PI / 2 + (2 * Math.PI * i) / count;

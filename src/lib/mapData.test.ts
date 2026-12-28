@@ -9,18 +9,29 @@ import { ALL_CHECKED, pruneCheckboxFilter, resolveCheckboxFilter } from './check
 import { datasetFromRows, decodeDataset } from './columnar';
 import { TX_TYPES } from './config';
 import {
+  BUBBLE_ZOOM_END,
+  BUBBLE_ZOOM_MID,
+  BUBBLE_ZOOM_START,
+  MAX_BUBBLE_RADIUS,
+  MIN_BUBBLE_RADIUS,
+  SPIDER_PIN_RADIUS,
   buildFilteredBricksCsv,
   buildMapFeatureCollections,
   classifyYoySegment,
   computeClusterMetrics,
+  computeLabelMinZoom,
   computeMapFitPadding,
   computeSizeLegendStops,
   computeSpiderfyOffsets,
   computeSqrtRadius,
+  computeZoomedBubbleRadius,
+  formatBubbleHoverHtml,
+  formatBubbleInsideLabel,
   getBubbleVisual,
   getVisibleBricksKey,
   groupItemsByBrand,
   reconcileBricks,
+  requiredBubbleLabelRadius,
 } from './mapData';
 import { defaultSelection } from './periods';
 
@@ -414,5 +425,114 @@ describe('cascading geography filters (Region -> Gov -> Territory)', () => {
     expect(pruneCheckboxFilter({ mode: 'exclude', values: ['Faisal 1'] }, gizaTerrOpts)).toEqual(
       ALL_CHECKED,
     );
+  });
+});
+
+describe('map hover tooltips, zoom-in labels & expanded spiderfy spacing', () => {
+  it('formats hover tooltips with active-metric CY in YoY mode and consistent units in CY mode', () => {
+    const yoyVal = formatBubbleHoverHtml({ name: 'Nasr <City>', py: 51750, cy: 64200, coLocated: true }, 'yoy', 'value');
+    expect(yoyVal).toContain('Nasr &lt;City&gt;');
+    expect(yoyVal).toContain('(approx.)');
+    expect(yoyVal).toContain('YoY: <strong>+24%</strong> (+12,450)');
+    expect(yoyVal).toContain('<br/>CY: <strong>EGP 64,200</strong>');
+
+    const yoyUnits = formatBubbleHoverHtml({ name: 'Maadi', py: 50000, cy: 64200 }, 'yoy', 'units');
+    expect(yoyUnits).toContain('YoY: <strong>+28%</strong> (+14,200)');
+    expect(yoyUnits).toContain('<br/>CY: <strong>64,200 units</strong>');
+
+    const cyVal = formatBubbleHoverHtml({ name: 'Maadi', py: 50000, cy: 64200 }, 'cy', 'value');
+    expect(cyVal).toContain('CY: <strong>EGP 64,200</strong> · YoY +28%');
+
+    const cyUnits = formatBubbleHoverHtml({ name: 'Maadi', py: 50000, cy: 64200 }, 'cy', 'units');
+    expect(cyUnits).toContain('CY: <strong>64,200 units</strong> · YoY +28%');
+  });
+
+  it('formats mode-matched inside-bubble labels with compact abbreviations for huge percentages', () => {
+    expect(formatBubbleInsideLabel({ cy: 124, growth: { kind: 'pct', value: 0.24 } }, 'yoy')).toBe('+24%');
+    expect(formatBubbleInsideLabel({ cy: 88, growth: { kind: 'pct', value: -0.12 } }, 'yoy')).toBe('−12%');
+    expect(formatBubbleInsideLabel({ cy: 100, growth: { kind: 'pct', value: 0 } }, 'yoy')).toBe('0%');
+    expect(formatBubbleInsideLabel({ cy: 100, growth: { kind: 'new' } }, 'yoy')).toBe('New');
+    expect(formatBubbleInsideLabel({ cy: 0, growth: { kind: 'lost', value: -1 } }, 'yoy')).toBe('−100%');
+    expect(formatBubbleInsideLabel({ cy: 0, growth: { kind: 'none' } }, 'yoy')).toBe('');
+    expect(formatBubbleInsideLabel({ cy: 1340, growth: { kind: 'pct', value: 12.4 } }, 'yoy')).toBe('+1.2K%');
+    expect(formatBubbleInsideLabel({ cy: 1100, growth: { kind: 'pct', value: 10 } }, 'yoy')).toBe('+1K%');
+    expect(formatBubbleInsideLabel({ cy: -1400, growth: { kind: 'pct', value: -15 } }, 'yoy')).toBe('−1.5K%');
+
+    expect(formatBubbleInsideLabel({ cy: 64200, growth: { kind: 'pct', value: 0.24 } }, 'cy')).toBe('64.2K');
+    expect(formatBubbleInsideLabel({ cy: 1300000, growth: { kind: 'pct', value: 0.1 } }, 'cy')).toBe('1.3M');
+    expect(formatBubbleInsideLabel({ cy: 850, growth: { kind: 'pct', value: 0 } }, 'cy')).toBe('850');
+    expect(formatBubbleInsideLabel({ cy: -450, growth: { kind: 'new' } }, 'cy')).toBe('−450');
+    expect(formatBubbleInsideLabel({ cy: -0, growth: { kind: 'none' } }, 'cy')).toBe('0');
+  });
+
+  it('grows bubble radii smoothly from zoom 8.5 to 14 and computes per-bubble labelMinZoom', () => {
+    expect(computeZoomedBubbleRadius(MIN_BUBBLE_RADIUS, 6)).toBe(MIN_BUBBLE_RADIUS);
+    expect(computeZoomedBubbleRadius(MAX_BUBBLE_RADIUS, BUBBLE_ZOOM_START)).toBe(MAX_BUBBLE_RADIUS);
+
+    const zooms = [BUBBLE_ZOOM_START, 9, 10, BUBBLE_ZOOM_MID, 12, 13, BUBBLE_ZOOM_END];
+    for (let i = 1; i < zooms.length; i++) {
+      expect(computeZoomedBubbleRadius(MIN_BUBBLE_RADIUS, zooms[i])).toBeGreaterThan(
+        computeZoomedBubbleRadius(MIN_BUBBLE_RADIUS, zooms[i - 1]),
+      );
+      expect(computeZoomedBubbleRadius(MAX_BUBBLE_RADIUS, zooms[i])).toBeGreaterThan(
+        computeZoomedBubbleRadius(MAX_BUBBLE_RADIUS, zooms[i - 1]),
+      );
+    }
+    for (const z of zooms) {
+      expect(computeZoomedBubbleRadius(MIN_BUBBLE_RADIUS, z)).toBeLessThan(
+        computeZoomedBubbleRadius(MAX_BUBBLE_RADIUS, z),
+      );
+    }
+
+    expect(computeLabelMinZoom(MAX_BUBBLE_RADIUS, '+24%')).toBe(9);
+    expect(computeLabelMinZoom(MAX_BUBBLE_RADIUS, '−100%')).toBe(9);
+    const smallMinZoom = computeLabelMinZoom(MIN_BUBBLE_RADIUS, '+24%');
+    expect(smallMinZoom).toBeGreaterThan(9);
+    expect(smallMinZoom).toBeLessThanOrEqual(14);
+    expect(computeZoomedBubbleRadius(MIN_BUBBLE_RADIUS, smallMinZoom)).toBeGreaterThanOrEqual(
+      requiredBubbleLabelRadius('+24%'),
+    );
+    expect(computeLabelMinZoom(MAX_BUBBLE_RADIUS, '')).toBe(99);
+  });
+
+  it('attaches label metadata in buildMapFeatureCollections with contrasting Lost colors', () => {
+    const ds = makeFixtureDataset();
+    const res = analyze(ds, {
+      period: defaultSelection(buildMeta(ds).availability),
+      txTypes: [...TX_TYPES],
+      line: null,
+      brands: [],
+      items: [],
+      mainTypes: [],
+      drill: [],
+    });
+    const rec = reconcileBricks(res.levels.brick, FIXTURE_BRICKS, 'value');
+    const yoy = buildMapFeatureCollections(rec.mapped, 'yoy', false);
+    const cy = buildMapFeatureCollections(rec.mapped, 'cy', true);
+
+    for (const f of [...yoy.bubbleFC.features, ...cy.bubbleFC.features]) {
+      expect(typeof f.properties.label).toBe('string');
+      expect(typeof f.properties.labelColor).toBe('string');
+      expect(typeof f.properties.labelHaloColor).toBe('string');
+      expect(typeof f.properties.labelMinZoom).toBe('number');
+    }
+
+    const lostSample = formatBubbleInsideLabel({ cy: 0, growth: { kind: 'lost', value: -1 } }, 'yoy');
+    expect(lostSample).toBe('−100%');
+    const lostVisual = getBubbleVisual({ py: 100, cy: 0, yoySegment: 'lost' }, 'yoy', 100, false);
+    expect(lostVisual.badgeColor).not.toBe('#ffffff');
+  });
+
+  it('spaces expanded radius-22 spiderfied pins without overlap for 2, 3, 4, and 6 pins', () => {
+    const minCenterDist = 2 * SPIDER_PIN_RADIUS + 4;
+    for (const n of [2, 3, 4, 6]) {
+      const pts = computeSpiderfyOffsets(n);
+      expect(pts).toHaveLength(n);
+      for (let i = 0; i < n; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % n];
+        expect(Math.hypot(a.dx - b.dx, a.dy - b.dy), `count=${n}`).toBeGreaterThanOrEqual(minCenterDist);
+      }
+    }
   });
 });
