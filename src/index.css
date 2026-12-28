@@ -9,9 +9,125 @@
   }
 }
 
+@keyframes map-stoplight-btn {
+  0%,
+  22%,
+  78%,
+  100% {
+    border-color: var(--map-glow-border-off);
+    box-shadow: var(--map-glow-shadow-off);
+  }
+  35%,
+  65% {
+    border-color: var(--map-glow-border-on);
+    box-shadow: var(--map-glow-shadow-on);
+  }
+}
+
+@keyframes map-stoplight-pin {
+  0%,
+  22%,
+  78%,
+  100% {
+    opacity: 0.55;
+    filter: drop-shadow(0 0 0 rgba(244, 63, 94, 0));
+    transform: scale(0.96);
+  }
+  35%,
+  65% {
+    opacity: 1;
+    filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.95))
+      drop-shadow(0 0 12px rgba(251, 113, 133, 0.75));
+    transform: scale(1.1);
+  }
+}
+
+@keyframes map-stoplight-aura {
+  0%,
+  22%,
+  78%,
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  35%,
+  65% {
+    opacity: 0.8;
+    transform: scale(1.35);
+  }
+}
+
 @layer components {
   .glass-panel {
     @apply bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl shadow-glass;
+  }
+
+  .map-stoplight-btn {
+    --map-glow-border-off: rgba(244, 63, 94, 0.28);
+    --map-glow-border-on: rgba(244, 63, 94, 0.9);
+    --map-glow-shadow-off: 0 1px 2px 0 rgba(15, 23, 42, 0.06);
+    --map-glow-shadow-on: 0 0 0 2px rgba(244, 63, 94, 0.24),
+      0 0 12px 2px rgba(244, 63, 94, 0.55),
+      0 0 24px 4px rgba(244, 63, 94, 0.28);
+    animation: map-stoplight-btn 2.2s ease-in-out infinite;
+  }
+
+  .dark .map-stoplight-btn {
+    --map-glow-border-off: rgba(251, 113, 133, 0.3);
+    --map-glow-border-on: rgba(251, 113, 133, 0.95);
+    --map-glow-shadow-off: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+    --map-glow-shadow-on: 0 0 0 2px rgba(251, 113, 133, 0.35),
+      0 0 14px 2px rgba(244, 63, 94, 0.78),
+      0 0 28px 6px rgba(244, 63, 94, 0.38);
+  }
+
+  .map-stoplight-pin {
+    animation: map-stoplight-pin 2.2s ease-in-out infinite;
+  }
+
+  .map-stoplight-aura {
+    animation: map-stoplight-aura 2.2s ease-in-out infinite;
+  }
+
+  .map-stoplight-btn:hover,
+  .map-stoplight-btn:focus-visible {
+    animation: none;
+    border-color: var(--map-glow-border-on);
+    box-shadow: var(--map-glow-shadow-on);
+  }
+
+  .map-stoplight-btn:hover .map-stoplight-pin,
+  .map-stoplight-btn:focus-visible .map-stoplight-pin {
+    animation: none;
+    opacity: 1;
+    filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.95));
+    transform: scale(1.08);
+  }
+
+  .map-stoplight-btn:hover .map-stoplight-aura,
+  .map-stoplight-btn:focus-visible .map-stoplight-aura {
+    animation: none;
+    opacity: 0.7;
+    transform: scale(1.25);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .map-stoplight-btn {
+      animation: none;
+      border-color: var(--map-glow-border-on);
+      box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.2),
+        0 0 8px 1px rgba(244, 63, 94, 0.3);
+    }
+
+    .map-stoplight-pin {
+      animation: none;
+      opacity: 1;
+    }
+
+    .map-stoplight-aura {
+      animation: none;
+      opacity: 0.35;
+    }
   }
 }
 

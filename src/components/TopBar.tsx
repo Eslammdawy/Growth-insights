@@ -234,9 +234,18 @@ export const TopBar: React.FC = () => {
               window.open(url.href, '_blank', 'noopener,noreferrer');
             }}
             title="Open current sales data in interactive vector map (new tab)"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300/80 bg-gradient-to-r from-indigo-50 to-cyan-50 px-3 py-1.5 text-xs font-bold text-indigo-800 shadow-sm transition-all hover:from-indigo-100 hover:to-cyan-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-indigo-500/40 dark:from-indigo-950/70 dark:to-cyan-950/50 dark:text-cyan-200 dark:hover:from-indigo-900/70 dark:hover:to-cyan-900/60"
+            className="map-stoplight-btn inline-flex items-center gap-1.5 rounded-xl border bg-gradient-to-r from-rose-50/90 via-white to-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-900 transition-colors hover:from-rose-100/90 hover:to-indigo-100 focus:outline-none focus:ring-2 focus:ring-rose-500 dark:from-rose-950/60 dark:via-indigo-950/75 dark:to-cyan-950/50 dark:text-rose-100 dark:hover:from-rose-900/70 dark:hover:to-indigo-900/75"
           >
-            <MapPin className="h-3.5 w-3.5 text-indigo-600 dark:text-cyan-400" />
+            <span className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="map-stoplight-aura pointer-events-none absolute inset-0 rounded-full bg-rose-500/65 blur-[4px] dark:bg-rose-400/75"
+              />
+              <MapPin
+                aria-hidden="true"
+                className="map-stoplight-pin relative h-3.5 w-3.5 text-rose-600 dark:text-rose-400"
+              />
+            </span>
             <span>See in Maps</span>
           </button>
           <button

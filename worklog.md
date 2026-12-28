@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-28
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `main`) — `tsc --noEmit`, Vitest (`110/110` across 11 files), `npm run build` (`7.91s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `684/684` sales brick match) all pass with zero errors.
+**Status**: Healthy (branch `main`) — `tsc --noEmit`, Vitest (`110/110` across 11 files), `npm run build` (`8.09s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `684/684` sales brick match) all pass with zero errors.
 
 ---
 
@@ -575,14 +575,20 @@
 - **Documentation Sync (`README.md`, `worklog.md`)**: Documented the marker in Customer Dynamics, Customer Level, and Excel Export sections and updated the test count.
 - **Files Touched**: `src/lib/metrics.ts`, `src/lib/aggregate.ts`, `src/components/LevelTableRow.tsx`, `src/components/CustomerDynamics.tsx`, `src/lib/exportExcel.ts`, `src/lib/acceptance.test.ts`, `src/lib/exportExcel.test.ts`, `README.md`, `worklog.md`.
 
+### 1.52 Eye-Catching Stop-Light Glow on "See in Maps" TopBar Button (2026-12-28)
+- **Stop-Light CSS Animation (`src/index.css`)**: Added synchronized `2.2s ease-in-out infinite` keyframes (`map-stoplight-btn`, `map-stoplight-pin`, `map-stoplight-aura`, ~0.45 Hz) cycling cleanly between unlit OFF dwells (`0%–22%`, `78%–100%`) and brightly lit rose/red ON dwells (`35%–65%`) with theme-aware light/dark custom properties, steady glow on `:hover` / `:focus-visible`, and `prefers-reduced-motion` support (static highlight, zero blinking).
+- **Glowing Map Pin Wrapper (`src/components/TopBar.tsx`)**: Applied `.map-stoplight-btn` to the **"See in Maps"** button (retaining `onClick`, `title`, and label) with a subtle rose-tinted surface in light/dark themes and wrapped `<MapPin />` in a fixed `h-4 w-4` container with a pulsing blur halo (`.map-stoplight-aura`) behind `.map-stoplight-pin` to prevent layout shift during scaling.
+- **Documentation Sync (`README.md`, `worklog.md`)**: Updated the Sales Map header button description in `README.md` and recorded the new build metrics here.
+- **Files Touched**: `src/index.css`, `src/components/TopBar.tsx`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
 - **Automated Tests (`npm test`)**: Passed (`110/110` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (5), `exportExcel.test.ts` (8), `scripts/convert.test.ts` (5), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (34), and `mapData.test.ts` (27)).
-- **Production Build (`npm run build`)**: Passed cleanly in `7.91s`.
-  - Main bundle `index-*.js`: `679.13 kB` (`212.48 kB` gzip)
+- **Production Build (`npm run build`)**: Passed cleanly in `8.09s`.
+  - Main bundle `index-*.js`: `679.44 kB` (`212.58 kB` gzip) + `index-*.css`: `98.53 kB` (`14.25 kB` gzip)
   - Lazy `MapPage-*.js`: `1,110.35 kB` (`301.54 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
   - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `25.07 kB` (`6.49 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.41 kB` gzip), `data.worker-*.js`: `45.12 kB`.
 - **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,979,356` rows] and LFL-on [`1,188,814` rows] scenarios).
