@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-28
 **Application**: Sales Growth Analyzer
-**Status**: Healthy (branch `main`) — `tsc --noEmit`, Vitest (`110/110` across 11 files), `npm run build` (`8.09s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `684/684` sales brick match) all pass with zero errors.
+**Status**: Healthy (branch `main`) — `tsc --noEmit`, Vitest (`110/110` across 11 files), `npm run build` (`8.67s`), `npm run convert` / `checkTotals` (`RESULT: PASS (28 checks)`), and `npm run convert-bricks` (`704` bricks, `684/684` sales brick match) all pass with zero errors.
 
 ---
 
@@ -581,14 +581,19 @@
 - **Documentation Sync (`README.md`, `worklog.md`)**: Updated the Sales Map header button description in `README.md` and recorded the new build metrics here.
 - **Files Touched**: `src/index.css`, `src/components/TopBar.tsx`, `README.md`, `worklog.md`.
 
+### 1.53 Light Purple Palette for "See in Maps" Stop-Light Glow (2026-12-28)
+- **Palette Refinement (`src/index.css`, `src/components/TopBar.tsx`)**: Switched the **"See in Maps"** stop-light glow from rose to light purple (`purple-300`/`purple-400`/`purple-500`) across light/dark CSS variables, pin drop-shadow keyframes, pulsing aura halo, button gradient/focus ring, hover/focus steady glow, and `prefers-reduced-motion` fallback.
+- **Documentation Sync (`README.md`, `worklog.md`)**: Updated the Sales Map header button description in `README.md` to note the light-purple glow and logged the fresh build metrics here.
+- **Files Touched**: `src/index.css`, `src/components/TopBar.tsx`, `README.md`, `worklog.md`.
+
 ---
 
 ## 3. Verification Results & Bundle Size Deltas
 
 - **TypeScript Check (`npm run typecheck`)**: Passed (`0` errors).
 - **Automated Tests (`npm test`)**: Passed (`110/110` tests across 11 files: `checkboxFilter.test.ts` (8), `kpi.test.ts` (9), `workerClient.test.ts` (5), `hashState.test.ts` (4), `periods.test.ts` (5), `exportExcel.test.ts` (8), `scripts/convert.test.ts` (5), `scripts/convert-bricks.test.ts` (2), `scripts/totals-check.test.ts` (3), `acceptance.test.ts` (34), and `mapData.test.ts` (27)).
-- **Production Build (`npm run build`)**: Passed cleanly in `8.09s`.
-  - Main bundle `index-*.js`: `679.44 kB` (`212.58 kB` gzip) + `index-*.css`: `98.53 kB` (`14.25 kB` gzip)
+- **Production Build (`npm run build`)**: Passed cleanly in `8.67s`.
+  - Main bundle `index-*.js`: `679.47 kB` (`212.60 kB` gzip) + `index-*.css`: `98.77 kB` (`14.31 kB` gzip)
   - Lazy `MapPage-*.js`: `1,110.35 kB` (`301.54 kB` gzip) + `MapPage-*.css`: `69.96 kB` (`10.06 kB` gzip)
   - `GrowthChart-*.js`: `4.90 kB` (`2.33 kB` gzip), `GrowthDrivers-*.js`: `18.50 kB` (`5.26 kB` gzip), `CustomerDynamics-*.js`: `25.07 kB` (`6.49 kB` gzip), `MonthChart-*.js`: `40.19 kB` (`10.41 kB` gzip), `data.worker-*.js`: `45.12 kB`.
 - **Live Totals Check (`npm run convert` / `checkTotals`)**: Passed (`RESULT: PASS (28 checks)` across Source `.xlsx` → `sales.json.gz` → Engine → all 10 level checks under both LFL-off [`1,979,356` rows] and LFL-on [`1,188,814` rows] scenarios).

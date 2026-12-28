@@ -234,16 +234,16 @@ export const TopBar: React.FC = () => {
               window.open(url.href, '_blank', 'noopener,noreferrer');
             }}
             title="Open current sales data in interactive vector map (new tab)"
-            className="map-stoplight-btn inline-flex items-center gap-1.5 rounded-xl border bg-gradient-to-r from-rose-50/90 via-white to-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-900 transition-colors hover:from-rose-100/90 hover:to-indigo-100 focus:outline-none focus:ring-2 focus:ring-rose-500 dark:from-rose-950/60 dark:via-indigo-950/75 dark:to-cyan-950/50 dark:text-rose-100 dark:hover:from-rose-900/70 dark:hover:to-indigo-900/75"
+            className="map-stoplight-btn inline-flex items-center gap-1.5 rounded-xl border bg-gradient-to-r from-purple-50/95 via-white to-violet-50 px-3 py-1.5 text-xs font-bold text-indigo-900 transition-colors hover:from-purple-100/90 hover:to-violet-100 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:from-purple-950/60 dark:via-violet-950/75 dark:to-indigo-950/50 dark:text-purple-100 dark:hover:from-purple-900/70 dark:hover:to-violet-900/75"
           >
             <span className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center">
               <span
                 aria-hidden="true"
-                className="map-stoplight-aura pointer-events-none absolute inset-0 rounded-full bg-rose-500/65 blur-[4px] dark:bg-rose-400/75"
+                className="map-stoplight-aura pointer-events-none absolute inset-0 rounded-full bg-purple-400/75 blur-[4px] dark:bg-purple-300/80"
               />
               <MapPin
                 aria-hidden="true"
-                className="map-stoplight-pin relative h-3.5 w-3.5 text-rose-600 dark:text-rose-400"
+                className="map-stoplight-pin relative h-3.5 w-3.5 text-purple-500 dark:text-purple-300"
               />
             </span>
             <span>See in Maps</span>
